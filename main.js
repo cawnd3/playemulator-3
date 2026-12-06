@@ -7,6 +7,7 @@ const { app, BrowserWindow, Menu, ipcMain, shell, screen, dialog } = require('el
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const { spawn } = require('child_process');
 const library = require('./library');
 const updater = require('./updates');
@@ -93,6 +94,55 @@ async function prepareUpdateServer(serverUrl) {
     await ensureAccountServer();
   }
   return base;
+}
+
+/* The renderer can hit a broken IPv6 route to the public site, while Node's
+   network stack falls back to IPv4. Proxy account API calls through the main
+   process so sign-in keeps working on such networks. */
+function apiRequest(request) {
+  return new Promise(resolve => {
+    let target;
+    try {
+      target = new URL(String((request && request.url) || ''));
+    } catch (_) {
+      resolve({ status: 0, error: 'Некорректный адрес сервера аккаунтов' });
+      return;
+    }
+    if (!['http:', 'https:'].includes(target.protocol)) {
+      resolve({ status: 0, error: 'Некорректный адрес сервера аккаунтов' });
+      return;
+    }
+
+    const method = String((request && request.method) || 'POST').toUpperCase();
+    const body = request && request.body;
+    const payload = method === 'GET' || body === undefined || body === null ? null : JSON.stringify(body);
+    const transport = target.protocol === 'https:' ? https : http;
+
+    const req = transport.request(target, {
+      method,
+      headers: Object.assign(
+        { Accept: 'application/json', 'User-Agent': 'PlayEmulator-3' },
+        payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}
+      ),
+      timeout: 20000,
+      autoSelectFamily: true,
+    }, response => {
+      const chunks = [];
+      response.on('data', chunk => chunks.push(chunk));
+      response.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch (_) { /* non-JSON response */ }
+        resolve({ status: response.statusCode || 0, json, text });
+      });
+      response.on('error', err => resolve({ status: 0, error: String(err && err.message || err) }));
+    });
+
+    req.on('timeout', () => req.destroy(new Error('Сервер аккаунтов не ответил вовремя')));
+    req.on('error', err => resolve({ status: 0, error: String(err && err.message || err) }));
+    if (payload) req.write(payload);
+    req.end();
+  });
 }
 
 function updateFileFor(info) {
@@ -396,6 +446,7 @@ ipcMain.handle('xmb:screenshot', async () => {
 });
 
 ipcMain.handle('xmb:ensure-account-server', async () => ensureAccountServer());
+ipcMain.handle('xmb:api-request', (_event, request) => apiRequest(request));
 
 /* ---------- System update ---------- */
 ipcMain.handle('xmb:check-update', async (_event, serverUrl) => {

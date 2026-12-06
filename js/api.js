@@ -47,9 +47,31 @@
     const query = verb === 'GET' && body && body.token
       ? '?token=' + encodeURIComponent(body.token)
       : '';
+    const url = baseUrl + route + query;
+    const bridge = global.electronXMB;
+    if (bridge && typeof bridge.apiRequest === 'function') {
+      let result;
+      try {
+        result = await bridge.apiRequest({
+          url,
+          method: verb,
+          body: verb === 'GET' ? null : (body || {}),
+        });
+      } catch (_) {
+        throw new Error('Сервер аккаунтов недоступен. Проверьте адрес сервера.');
+      }
+      if (!result || result.error) {
+        throw new Error((result && result.error) || 'Сервер аккаунтов недоступен. Проверьте адрес сервера.');
+      }
+      const json = result.json || {};
+      if ((result.status && result.status >= 400) || json.ok === false) {
+        throw new Error(json.error || 'Ошибка сервера ' + result.status);
+      }
+      return json.data;
+    }
     let response;
     try {
-      response = await fetch(baseUrl + route + query, {
+      response = await fetch(url, {
         method: verb,
         headers: { 'Content-Type': 'application/json' },
         body: verb === 'GET' ? undefined : JSON.stringify(body || {}),

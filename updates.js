@@ -84,7 +84,7 @@ function downloadFile(serverUrl, file, destination, onProgress) {
       const request = transport.get(target, { headers: { 'User-Agent': 'PlayEmulator-3-Updater' } }, response => {
         if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && redirects < 4) {
           response.resume();
-          return resolve(start(new URL(response.headers.location, target).toString(), redirects + 1));
+          return resolve(start(new URL(response.headers.location, target), redirects + 1));
         }
         if (response.statusCode !== 200) {
           response.resume();

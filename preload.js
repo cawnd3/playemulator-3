@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('electronXMB', {
   removeLocalGame: (id) => ipcRenderer.invoke('xmb:remove-local-game', id),
   launchLocalGame: (id) => ipcRenderer.invoke('xmb:launch-local-game', id),
   ensureAccountServer: () => ipcRenderer.invoke('xmb:ensure-account-server'),
+  apiRequest: (request) => ipcRenderer.invoke('xmb:api-request', request),
   checkForUpdate: (serverUrl) => ipcRenderer.invoke('xmb:check-update', serverUrl),
   getUpdateStatus: () => ipcRenderer.invoke('xmb:update-status'),
   onUpdateProgress: (callback) => {
