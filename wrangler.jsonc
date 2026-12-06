@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "playemulator-3",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./site/public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "playemulator-3",
+      "database_id": "8080bdde-d0d9-4334-b14f-577fc2ac6031"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

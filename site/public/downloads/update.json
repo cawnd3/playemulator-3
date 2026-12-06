@@ -1,0 +1,8 @@
+{
+  "version": "1.0.4",
+  "published": "2026-12-06",
+  "title": "PlayEmulator 3",
+  "notes": "Официальный сайт открыт: регистрация и ключ сессии теперь работают через интернет.\nОбновления и установщик скачиваются с GitHub.\nУлучшена стабильность входа и синхронизации профиля.",
+  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.4/PlayEmulator-3-Setup-1.0.4.exe",
+  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.4/PlayEmulator-3-Portable-1.0.4.exe"
+}

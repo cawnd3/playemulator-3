@@ -1,0 +1,12 @@
+node_modules/
+dist/
+site/downloads/
+site/public/downloads/*.exe
+site/public/downloads/*.blockmap
+server/data/accounts.json
+server/data/*.tmp
+.wrangler/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store

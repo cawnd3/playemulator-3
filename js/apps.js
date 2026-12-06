@@ -1,0 +1,1166 @@
+/* ============================================================
+   apps.js — modal apps, settings, gallery, browser, music, etc.
+   Authentic PlayEmulator 3 dark translucent glass UI.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  const D = global.XMB_DATA;
+  const icon = global.xmbIcon;
+  const bridge = global.electronXMB || null;
+  let updateProgressSink = null;
+  let updateProgressBound = false;
+
+  function el(tag, cls, html) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  }
+
+  function kv(rows) {
+    const dl = el('dl','kv');
+    rows.forEach(([k,v]) => {
+      const dt = document.createElement('dt'); dt.textContent = k;
+      const dd = document.createElement('dd'); dd.textContent = v;
+      dl.append(dt,dd);
+    });
+    return dl;
+  }
+
+  function copyText(value) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(value);
+    } catch (_) { /* fallback below */ }
+    const input = document.createElement('input');
+    input.value = value;
+    document.body.appendChild(input);
+    input.select();
+    try { document.execCommand('copy'); } catch (_) { /* non-fatal */ }
+    input.remove();
+    return Promise.resolve();
+  }
+
+  function accountReady(api) {
+    if (global.XMBAccount && global.XMBAccount.user) return true;
+    api.showToast('Sign In Required', 'Зарегистрируйтесь на официальном сайте и вставьте ключ сессии.', 'user');
+    openSignIn(api);
+    return false;
+  }
+
+  function errorText(err) {
+    return (err && err.message) ? err.message : 'Ошибка';
+  }
+
+  function openInfo(item, api) {
+    if (!item) return;
+    api.openModal({
+      title: 'Information', icon: item.icon || 'info', narrow: true,
+      render(body) {
+        body.append(el('h3','', ''));
+        body.querySelector('h3').textContent = item.label;
+        body.append(el('p','muted',''));
+        body.lastChild.textContent = item.sub || '';
+        body.append(kv([
+          ['Type', ['launchGame', 'launchSteam', 'launchLocalGame'].includes(item.action) ? 'Installed Game' : 'XMB Item'],
+          ['Category', D.categories[api.state.cat].label],
+          ['ID', item.id],
+        ]));
+      }
+    });
+  }
+
+  function openSettings(api) {
+    const s = api.state.settings;
+    const I = window.XMBI18n || { t: (x)=>x };
+    api.openModal({
+      title: I.t('Settings'), icon: 'settings', wide: true,
+      render(body, foot) {
+        body.innerHTML = `
+          <h4>${I.t('Language')}</h4><div class="option-list" id="langList"></div>
+          <h4>${I.t('Theme')}</h4><div class="option-list" id="themeList"></div>
+          <h4>${I.t('Brightness')}</h4>
+          <div class="range-row"><input type="range" id="brightRange" min="20" max="100" value="${Math.round(s.brightness*100)}"><output id="brightOut">${Math.round(s.brightness*100)}%</output></div>
+          <h4>${I.t('System')}</h4><div class="option-list" id="sysToggles"></div>`;
+        const ll = body.querySelector('#langList');
+        if (I.languages) {
+          I.languages.forEach(function(lng) {
+            const row = el('div','option-row'+(I.current()===lng.code?' selected':''),`<span class="opt-label"></span><span class="tick">✓</span>`);
+            row.querySelector('.opt-label').textContent = lng.name;
+            row.addEventListener('click', function() {
+              I.set(lng.code);
+              body.querySelectorAll('#langList .option-row').forEach(function(r){ r.classList.remove('selected'); });
+              row.classList.add('selected');
+              api.Audio.confirm();
+            });
+            ll.appendChild(row);
+          });
+        }
+        const tl = body.querySelector('#themeList');
+        D.themes.forEach(t => {
+          const row = el('div','option-row'+(s.theme===t.id?' selected':''),`
+            <span class="swatch" style="background:linear-gradient(180deg,${t.top},${t.bottom})"></span>
+            <span class="opt-label"></span><span class="tick">✓</span>`);
+          row.querySelector('.opt-label').textContent = I.t(t.label) || t.label;
+          row.addEventListener('click', () => {
+            api.setSetting('theme', t.id);
+            body.querySelectorAll('#themeList .option-row').forEach(r=>r.classList.remove('selected'));
+            row.classList.add('selected');
+            api.Audio.confirm();
+          });
+          tl.appendChild(row);
+        });
+        const br = body.querySelector('#brightRange'), bo = body.querySelector('#brightOut');
+        br.addEventListener('input', () => { const v=+br.value/100; bo.textContent=br.value+'%'; api.setSetting('brightness', v); });
+        const toggles = body.querySelector('#sysToggles');
+        [
+          ['Sparkles', 'sparkles', s.sparkles],
+          ['24-Hour Clock', 'time24', s.time24],
+          ['Key Tone', 'keyTone', s.keyTone],
+        ].forEach(([label, key, val]) => {
+          const row = el('div','option-row'+(val?' selected':''), `<span class="opt-label"></span><span class="opt-value"></span><span class="tick">✓</span>`);
+          row.querySelector('.opt-label').textContent = I.t(label);
+          row.querySelector('.opt-value').textContent = val ? I.t('On') : I.t('Off');
+          row.addEventListener('click', () => {
+            const nv = !api.state.settings[key];
+            api.setSetting(key, nv);
+            row.classList.toggle('selected', nv);
+            row.querySelector('.opt-value').textContent = nv ? I.t('On') : I.t('Off');
+            api.Audio.move();
+          });
+          toggles.appendChild(row);
+        });
+        foot.append(el('button','ps-btn primary', I.t('Close')));
+        foot.lastChild.addEventListener('click', () => { api.closeModal(); api.Audio.back(); });
+      }
+    });
+  }
+
+  function openThemeSettings(api) { openSettings(api); }
+
+  function openSystemUpdate(api) {
+    const I = window.XMBI18n || { t: (x) => x };
+
+    api.openModal({
+      title: I.t('System Update'), icon: 'update',
+      render(body, foot) {
+        body.innerHTML = `<div class="update-panel">
+          <div class="update-summary">
+            <span class="update-mark">${icon('update')}</span>
+            <div class="update-summary-copy">
+              <div class="update-state" id="updState"></div>
+              <div class="update-current" id="updCurrent"></div>
+            </div>
+          </div>
+          <div class="update-notes" id="updNotes" hidden></div>
+          <div class="update-progress" id="updProgress" hidden>
+            <div class="progress-track"><i id="updBar"></i></div>
+            <div class="progress-label" id="updLbl"></div>
+          </div>
+          <p class="update-error" id="updError" hidden></p>
+        </div>`;
+
+        const stateEl = body.querySelector('#updState');
+        const currentEl = body.querySelector('#updCurrent');
+        const notesEl = body.querySelector('#updNotes');
+        const progressEl = body.querySelector('#updProgress');
+        const barEl = body.querySelector('#updBar');
+        const labelEl = body.querySelector('#updLbl');
+        const errorEl = body.querySelector('#updError');
+        let info = null;
+        let busy = false;
+        const alive = () => body.isConnected;
+
+        function setText(main, sub) {
+          if (!alive()) return;
+          stateEl.textContent = main || '';
+          currentEl.textContent = sub || '';
+        }
+        function clearError() {
+          if (!alive()) return;
+          errorEl.hidden = true;
+          errorEl.textContent = '';
+        }
+        function showError(message) {
+          if (!alive()) return;
+          errorEl.hidden = false;
+          errorEl.textContent = message || 'Не удалось выполнить обновление.';
+        }
+        function close() {
+          updateProgressSink = null;
+          api.closeModal();
+          api.Audio.back();
+        }
+        function footButton(label, primary, handler, disabled) {
+          const button = el('button', 'ps-btn' + (primary ? ' primary' : ''), '');
+          button.textContent = label;
+          button.disabled = !!disabled;
+          if (handler) button.addEventListener('click', handler);
+          foot.appendChild(button);
+          return button;
+        }
+        function renderFoot(mode) {
+          foot.innerHTML = '';
+          if (mode === 'checking') {
+            footButton(I.t('Checking...'), false, null, true);
+            footButton(I.t('Close'), false, close);
+            return;
+          }
+          if (mode === 'downloading' || mode === 'installing') {
+            footButton(I.t(mode === 'downloading' ? 'Downloading...' : 'Installing...'), true, null, true);
+            return;
+          }
+          if (mode === 'available') {
+            footButton(I.t('Download and install'), true, runUpdate);
+            footButton(I.t('Later'), false, close);
+            return;
+          }
+          if (mode === 'error') {
+            footButton(I.t('Retry'), true, runCheck);
+            footButton(I.t('Close'), false, close);
+            return;
+          }
+          if (mode === 'installed') {
+            footButton(I.t('Close'), true, close);
+            return;
+          }
+          if (mode === 'current') {
+            footButton(I.t('Check again'), true, runCheck);
+            footButton(I.t('Close'), false, close);
+            return;
+          }
+          footButton(I.t('Close'), true, close);
+        }
+
+        async function runCheck() {
+          if (busy) return;
+          if (!bridge || !global.XMBUpdates) {
+            setText(I.t('Update unavailable'), 'Проверка обновлений доступна в десктопной версии.');
+            showError(I.t('Update unavailable'));
+            renderFoot('error');
+            return;
+          }
+          busy = true;
+          clearError();
+          notesEl.hidden = true;
+          progressEl.hidden = true;
+          setText(I.t('Checking for updates...'), '');
+          renderFoot('checking');
+          try {
+            info = await global.XMBUpdates.check({ notify: false });
+            if (!alive()) return;
+            if (!info) throw new Error(I.t('The update could not be checked.'));
+            if (info.available) {
+              setText(I.t('Update available') + ' ' + info.version,
+                I.t('Current version') + ': ' + info.currentVersion);
+              notesEl.textContent = info.notes || '';
+              notesEl.hidden = !info.notes;
+              renderFoot('available');
+              api.Audio.confirm();
+            } else {
+              setText(I.t('Your system is up to date.'),
+                I.t('Current version') + ': ' + info.currentVersion);
+              renderFoot('current');
+              api.Audio.confirm();
+            }
+          } catch (err) {
+            if (!alive()) return;
+            setText(I.t('The update could not be checked.'), '');
+            showError(errorText(err));
+            renderFoot('error');
+            api.Audio.error();
+          } finally {
+            busy = false;
+          }
+        }
+
+        async function runUpdate() {
+          if (busy || !info || !info.available || !bridge) return;
+          busy = true;
+          clearError();
+          progressEl.hidden = false;
+          barEl.style.width = '0%';
+          labelEl.textContent = I.t('Preparing update...');
+          setText(I.t('Downloading update...'), I.t('Do not close PlayEmulator 3.'));
+          renderFoot('downloading');
+          try {
+            const result = await bridge.downloadUpdate();
+            if (!alive()) return;
+            if (!result || !result.ok) throw new Error((result && result.error) || I.t('The update could not be downloaded.'));
+            barEl.style.width = '100%';
+            labelEl.textContent = I.t('Download complete.');
+            setText(I.t('Installing update...'), I.t('The application will close to finish the update.'));
+            renderFoot('installing');
+            const installed = await bridge.installUpdate();
+            if (!alive()) return;
+            if (!installed || !installed.ok) throw new Error((installed && installed.error) || I.t('The update could not be installed.'));
+            barEl.style.width = '100%';
+            labelEl.textContent = I.t('The application will close to finish the update.');
+            setText(I.t('Update installed.'), I.t('PlayEmulator 3 will restart automatically.'));
+            renderFoot('installed');
+            api.showToast(I.t('System Update'), I.t('Update installed.'), 'update');
+            api.Audio.confirm();
+          } catch (err) {
+            if (!alive()) return;
+            busy = false;
+            progressEl.hidden = true;
+            setText(I.t('The update could not be installed.'), '');
+            showError(errorText(err));
+            renderFoot('error');
+            api.Audio.error();
+          }
+        }
+
+        if (bridge && !updateProgressBound && typeof bridge.onUpdateProgress === 'function') {
+          updateProgressBound = true;
+          bridge.onUpdateProgress((payload) => {
+            if (updateProgressSink) updateProgressSink(payload);
+          });
+        }
+        updateProgressSink = (payload) => {
+          if (!alive() || !payload) return;
+          if (payload.phase === 'download') {
+            progressEl.hidden = false;
+            const pct = Math.max(0, Math.min(100, Number(payload.progress) || 0));
+            barEl.style.width = pct.toFixed(1) + '%';
+            const mb = payload.total
+              ? ` · ${(payload.received / 1048576).toFixed(1)} / ${(payload.total / 1048576).toFixed(1)} МБ`
+              : '';
+            labelEl.textContent = I.t('Downloading update...') + ' ' + pct.toFixed(0) + '%' + mb;
+          } else if (payload.phase === 'downloaded') {
+            barEl.style.width = '100%';
+            labelEl.textContent = I.t('Download complete.');
+          } else if (payload.phase === 'installing') {
+            progressEl.hidden = false;
+            barEl.style.width = '100%';
+            labelEl.textContent = I.t('The application will close to finish the update.');
+          } else if (payload.phase === 'error') {
+            showError(payload.error || I.t('The update could not be downloaded.'));
+          }
+        };
+
+        runCheck();
+      }
+    });
+  }
+
+  function openDateTime(api) {
+    api.openModal({
+      title: 'Date and Time Settings', icon: 'clock', narrow: true,
+      render(body, foot) {
+        const s = api.state.settings;
+        body.innerHTML = `<h4>Clock Format</h4><div class="option-list" id="tf"></div>
+          <p class="muted" style="margin-top:18px">Current time: <strong id="dtCur"></strong></p>`;
+        const tf = body.querySelector('#tf');
+        [['24-hour','24-Hour',true],['12-hour','12-Hour',false]].forEach(([id,label,val])=>{
+          const row = el('div','option-row'+(s.time24===val?' selected':''),`<span class="opt-label"></span><span class="tick">✓</span>`);
+          row.querySelector('.opt-label').textContent = label;
+          row.addEventListener('click',()=>{ api.setSetting('time24',val); tf.querySelectorAll('.option-row').forEach(r=>r.classList.remove('selected')); row.classList.add('selected'); api.Audio.move(); body.querySelector('#dtCur').textContent=api.fmtClock(); });
+          tf.appendChild(row);
+        });
+        body.querySelector('#dtCur').textContent = api.fmtClock();
+        foot.append(el('button','ps-btn primary','OK'));
+        foot.lastChild.onclick = () => { api.closeModal(); api.Audio.confirm(); };
+      }
+    });
+  }
+
+  function openDisplay(api) {
+    api.openModal({
+      title: 'Display Settings', icon: 'display', narrow: true,
+      render(body, foot) {
+        body.innerHTML = `<h4>HUD Resolution Simulation</h4><div class="option-list" id="hudList"></div>
+          <p class="muted" style="margin-top:16px">Simulates UI density for 1080p / 1440p / 4K displays.</p>`;
+        const hl = body.querySelector('#hudList');
+        [[1080,'1080p (Full HD)'],[1440,'1440p (QHD)'],[2160,'4K (2160p)']].forEach(([v,label])=>{
+          const row = el('div','option-row'+(api.state.settings.hud===v?' selected':''),`<span class="opt-label"></span><span class="tick">✓</span>`);
+          row.querySelector('.opt-label').textContent = label;
+          row.addEventListener('click',()=>{ api.setSetting('hud',v); hl.querySelectorAll('.option-row').forEach(r=>r.classList.remove('selected')); row.classList.add('selected'); api.Audio.move(); });
+          hl.appendChild(row);
+        });
+        foot.append(el('button','ps-btn primary','OK'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.confirm(); };
+      }
+    });
+  }
+
+  function openSound(api) {
+    api.openModal({
+      title: 'Sound Settings', icon: 'sound', narrow: true,
+      render(body, foot) {
+        const on = api.state.settings.keyTone;
+        body.innerHTML = `<h4>Key Tone</h4><div class="option-list" id="kt"></div>`;
+        const kt = body.querySelector('#kt');
+        [['On',true],['Off',false]].forEach(([label,val])=>{
+          const row=el('div','option-row'+(on===val?' selected':''),`<span class="opt-label"></span><span class="tick">✓</span>`);
+          row.querySelector('.opt-label').textContent=label;
+          row.addEventListener('click',()=>{ api.setSetting('keyTone',val); kt.querySelectorAll('.option-row').forEach(r=>r.classList.remove('selected')); row.classList.add('selected'); if(val) api.Audio.move(); });
+          kt.appendChild(row);
+        });
+        foot.append(el('button','ps-btn primary','OK'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.confirm(); };
+      }
+    });
+  }
+
+  function openNetworkSettings(api) {
+    api.openModal({
+      title: 'Network Settings', icon: 'globe', narrow: true,
+      render(body, foot) {
+        body.innerHTML = `<p>Testing internet connection...</p><div class="progress-track"><i id="netBar"></i></div><div class="progress-label" id="netLbl">Obtaining IP address...</div><div id="netRes" style="margin-top:14px;display:none"></div>`;
+        const bar=body.querySelector('#netBar'), lbl=body.querySelector('#netLbl'), res=body.querySelector('#netRes');
+        const steps = ['Obtaining IP address...','Connecting to internet...','Testing NAT type...','Checking download speed...','Checking upload speed...','Connection test complete.'];
+        let i=0;
+        const iv = setInterval(()=>{
+          i++; bar.style.width=Math.min(100,i/steps.length*100)+'%';
+          lbl.textContent=steps[Math.min(i,steps.length-1)];
+          if(i>=steps.length){ clearInterval(iv); res.style.display='block'; res.append(kv([['NAT Type',D.system.nat],['IP Address',D.system.ip],['Download',D.system.download],['Upload',D.system.upload]])); }
+        }, 550);
+        foot.append(el('button','ps-btn primary','OK'));
+        foot.lastChild.onclick=()=>{ clearInterval(iv); api.closeModal(); api.Audio.confirm(); };
+      }
+    });
+  }
+
+  function openSystemInfo(api) {
+    api.openModal({
+      title: 'System Information', icon: 'info',
+      render(body, foot) {
+        body.append(kv([
+          ['System Software', `Version ${D.system.version}`],
+          ['IP Address', D.system.ip],
+          ['MAC Address', D.system.mac],
+          ['Subnet Mask', D.system.subnet],
+          ['Default Gateway', D.system.gateway],
+          ['DNS', D.system.dns],
+          ['NAT Type', D.system.nat],
+          ['Free Space', `${D.system.free} / ${D.system.total}`],
+        ]));
+        foot.append(el('button','ps-btn primary','OK'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.confirm(); };
+      }
+    });
+  }
+
+  function openPhotoGallery(api) {
+    api.openModal({
+      title: 'Photo Gallery', icon: 'gallery', wide: true,
+      render(body, foot) {
+        const grid = el('div','gallery-grid');
+        D.gallery.forEach((p, idx) => {
+          const cell = el('div','gallery-cell');
+          cell.innerHTML = `<svg viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="pg${idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${p.a}"/><stop offset="100%" stop-color="${p.b}"/></linearGradient></defs><rect width="160" height="120" fill="url(#pg${idx})"/><circle cx="${40+idx*3%60}" cy="${35+idx*5%30}" r="${24+idx%12}" fill="${p.c}" opacity=".18"/><path d="M0 95 L45 60 L75 82 L105 52 L160 95 V120 H0Z" fill="rgba(0,0,0,.22)"/></svg><span></span>`;
+          cell.querySelector('span').textContent = p.name;
+          cell.addEventListener('click', () => openPhotoZoom(p, idx, api));
+          grid.appendChild(cell);
+        });
+        body.append(grid);
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+  function openPhotoZoom(p, idx, api) {
+    api.openModal({
+      title: p.name, icon: 'photo', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<div class="zoom-stage"><svg viewBox="0 0 1600 1200" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="pz" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${p.a}"/><stop offset="100%" stop-color="${p.b}"/></linearGradient></defs><rect width="1600" height="1200" fill="url(#pz)"/><circle cx="520" cy="360" r="260" fill="${p.c}" opacity=".14"/><circle cx="1180" cy="760" r="340" fill="#ffffff" opacity=".06"/><path d="M0 920 L420 560 L760 780 L1080 480 L1600 920 V1200 H0Z" fill="rgba(0,0,0,.2)"/></svg></div><p class="muted" style="margin-top:10px">${p.date}</p>`;
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  /* ---------- Music / mini player ---------- */
+  function updatePlayer(api) {
+    const p = api.dom.player;
+    const ms = api.Audio.musicState();
+    if (!ms.playing) { p.classList.remove('visible'); p.innerHTML=''; return; }
+    p.classList.add('visible');
+    const t = ms.track;
+    p.innerHTML = `<div class="mp-row"><div class="mp-orb"></div><div class="mp-title"><strong></strong><small></small></div>
+      <button class="mp-btn" id="mpPrev" title="Previous">${icon('prev')}</button>
+      <button class="mp-btn" id="mpToggle" title="Pause/Play">${icon('pause')}</button>
+      <button class="mp-btn" id="mpNext" title="Next">${icon('next')}</button></div>
+      <div class="mp-bar"><i id="mpBar" style="width:35%"></i></div>`;
+    p.querySelector('.mp-title strong').textContent = t ? t.name : 'Track';
+    p.querySelector('.mp-title small').textContent = t ? t.artist : '';
+    p.querySelector('#mpPrev').onclick = () => { prevTrack(api); };
+    p.querySelector('#mpToggle').onclick = () => { toggleMusic(api); };
+    p.querySelector('#mpNext').onclick = () => { nextTrack(api); };
+  }
+
+  function playTrack(index, api) {
+    const ok = api.Audio.startMusic(index);
+    if (!ok) { api.showToast('Music', 'Audio unavailable (click to unlock).', 'music'); return; }
+    api.state.music.playing = true;
+    api.state.music.index = index % D.tracks.length;
+    updatePlayer(api);
+    const t = D.tracks[api.state.music.index];
+    api.showToast('Now Playing', `${t.name} — ${t.artist}`, 'music');
+  }
+  function stopMusic(api) { api.Audio.stopMusic(); api.state.music.playing = false; updatePlayer(api); }
+  function toggleMusic(api) {
+    if (api.state.music.playing) { stopMusic(api); api.Audio.back(); }
+    else { playTrack(api.state.music.index || 0, api); }
+  }
+  function nextTrack(api) { playTrack((api.state.music.index + 1) % D.tracks.length, api); }
+  function prevTrack(api) { playTrack((api.state.music.index - 1 + D.tracks.length) % D.tracks.length, api); }
+
+  function openSynthTracks(api) {
+    api.openModal({
+      title: 'Sample Synth Tracks', icon: 'synth',
+      render(body, foot) {
+        body.innerHTML = `<p class="muted">Procedurally generated ambient loops using Web Audio API.</p><div class="option-list" id="trkList"></div>`;
+        const tl = body.querySelector('#trkList');
+        D.tracks.forEach((t,i) => {
+          const row = el('div','list-row');
+          row.innerHTML = `<span class="row-icon">${icon('music')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+          row.querySelector('.row-title').textContent = t.name;
+          row.querySelector('.row-sub').textContent = t.artist;
+          row.querySelector('.row-side').textContent = t.bpm + ' BPM';
+          row.addEventListener('click', () => { playTrack(i, api); api.Audio.confirm(); });
+          tl.appendChild(row);
+        });
+        const stop = el('button','ps-btn danger','Stop Music');
+        stop.onclick = () => { stopMusic(api); api.Audio.back(); };
+        foot.append(stop);
+        const close = el('button','ps-btn primary','Close');
+        close.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(close);
+      }
+    });
+  }
+
+  function openBrowser(api) {
+    api.openModal({
+      title: 'Internet Browser', icon: 'browser', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<div class="browser-frame"><div class="browser-bar">
+          <button class="ps-btn icon" id="brBack" title="Back">${icon('back')}</button>
+          <button class="ps-btn icon" id="brFwd" title="Forward">${icon('arrowRight')}</button>
+          <input class="ps-input" id="brUrl" value="https://www.store.steampowered.com/">
+          <button class="ps-btn primary" id="brGo">Go</button></div>
+          <div class="browser-view" id="brView"></div></div>`;
+        const view = body.querySelector('#brView'), url = body.querySelector('#brUrl');
+        const pages = {
+          home: `<h3>PlayEmulator 3</h3><p class="muted">Welcome to the XMB Internet Browser simulation.</p>
+            <p>This is a safe, offline mock browser running inside the PlayEmulator 3 XMB replica. External navigation is simulated.</p>
+            <h4>Quick Links</h4>
+            <p><a href="#" data-page="psn">PlayEmulator 3 Network</a> · <a href="#" data-page="manual">System Manual</a> · <a href="#" data-page="news">What's New</a></p>`,
+          psn: `<h3>PlayEmulator 3 Network</h3><p>Connect with friends and share your friend code.</p><p class="muted" id="brAccount"></p>`,
+          manual: `<h3>Online Instruction Manual</h3><p>Learn how to use your PlayEmulator 3 system, XMB navigation, media features, and network settings.</p>`,
+          news: `<h3>What's New</h3><ul><li>Accounts and friend codes are now live.</li><li>Only installed Steam and local games are listed.</li><li>Simulated demo games have been removed.</li></ul>`,
+        };
+        function load(name) {
+          view.innerHTML = pages[name] || `<h3>${name}</h3><p class="muted">Simulated page. No external network request was made.</p>`;
+          const accountLine = view.querySelector('#brAccount');
+          if (accountLine) {
+            const accountUser = global.XMBAccount && global.XMBAccount.user;
+            accountLine.textContent = accountUser
+              ? `You are signed in as ${accountUser.displayName} (@${accountUser.username}).`
+              : 'You are not signed in.';
+          }
+          view.querySelectorAll('[data-page]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); url.value = 'ps3://'+a.dataset.page; load(a.dataset.page); }));
+        }
+        load('home');
+        body.querySelector('#brGo').onclick = () => { api.Audio.confirm(); const v=url.value.toLowerCase(); if(v.includes('psn')) load('psn'); else if(v.includes('manual')) load('manual'); else if(v.includes('news')) load('news'); else load('home'); };
+        body.querySelector('#brBack').onclick = () => { api.Audio.back(); load('home'); url.value='https://www.store.steampowered.com/'; };
+        body.querySelector('#brFwd').onclick = () => { api.Audio.move(); };
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openSavedData(api) {
+    api.openModal({
+      title: 'Saved Data Utility (PlayEmulator 3)', icon: 'saveData', wide: true,
+      render(body, foot) {
+        if (!D.saves.length) {
+          const empty = el('p','muted','');
+          empty.textContent = 'Нет сохранённых данных.';
+          body.append(empty);
+        }
+        D.saves.forEach(s => {
+          const row = el('div','list-row');
+          row.innerHTML = `<span class="row-icon">${icon('saveData')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+          row.querySelector('.row-title').textContent = s.name;
+          row.querySelector('.row-sub').textContent = s.detail;
+          row.querySelector('.row-side').textContent = s.size;
+          row.addEventListener('click', () => api.showToast('Saved Data', `${s.name} — ${s.date}`, 'saveData'));
+          body.appendChild(row);
+        });
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openTrophies(api) {
+    api.openModal({
+      title: 'Trophy Collection', icon: 'trophy', wide: true,
+      render(body, foot) {
+        let sel = 0;
+        function draw() {
+          body.innerHTML = '';
+          if (!D.trophies.length) {
+            const empty = el('p','muted','');
+            empty.textContent = 'Нет трофеев.';
+            body.append(empty);
+            return;
+          }
+          const g = D.trophies[sel];
+          const hero = el('div','trophy-hero', `
+            <div class="trophy-level">24</div>
+            <div class="th-main"><div class="th-name"></div><div class="th-sub"></div></div>`);
+          hero.querySelector('.th-name').textContent =
+            (global.XMBAccount && global.XMBAccount.user && global.XMBAccount.user.displayName) || 'Player';
+          hero.querySelector('.th-sub').textContent = `Trophy Level 24 · ${g.earned}/${g.total} trophies in ${g.game}`;
+          body.append(hero);
+          const tabs = el('div','trophy-tabs');
+          D.trophies.forEach((tg,i) => {
+            const b = el('button','trophy-tab'+(i===sel?' active':'')); b.textContent = tg.game;
+            b.onclick = () => { sel=i; api.Audio.move(); draw(); };
+            tabs.appendChild(b);
+          });
+          body.append(tabs);
+          const grid = el('div','trophy-grid');
+          g.list.forEach(t => {
+            const card = el('div','trophy-card'+(t.got?'':' locked'));
+            const k = {platinum:'trophyPlatinum',gold:'trophyGold',silver:'trophySilver',bronze:'trophyBronze'}[t.kind]||'trophy';
+            card.innerHTML = `${icon(k)}<div><div class="tc-name"></div><div class="tc-desc"></div></div>`;
+            card.querySelector('.tc-name').textContent = t.name;
+            card.querySelector('.tc-desc').textContent = t.desc;
+            grid.appendChild(card);
+          });
+          body.append(grid);
+        }
+        draw();
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openWhatsNew(api) {
+    api.openModal({
+      title: "What's New", icon: 'news',
+      render(body, foot) {
+        body.innerHTML = `<div class="list-row"><span class="row-icon">${icon('update')}</span><div class="row-main"><div class="row-title">System Software 4.91</div><div class="row-sub">Your PlayEmulator 3 system is up to date.</div></div></div>
+          <div class="list-row"><span class="row-icon">${icon('friends')}</span><div class="row-main"><div class="row-title">Friend Codes</div><div class="row-sub">Add friends with a 10-character code instead of a username.</div></div></div>
+          <div class="list-row"><span class="row-icon">${icon('gamepad')}</span><div class="row-main"><div class="row-title">Real Game Library</div><div class="row-sub">Only installed Steam games and games you add yourself are shown.</div></div></div>`;
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openMessages(api) {
+    api.openModal({
+      title: 'Message Box', icon: 'message', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<div id="msgList"></div><h4>Compose</h4><div class="osk-wrap"><div><div class="osk-screen" id="oskScreen"></div><div class="osk-keys" id="oskKeys" style="margin-top:10px"></div></div><div><p class="muted">On-screen keyboard (simulated). Click keys to type.</p><button class="ps-btn primary" id="msgSend">Send</button></div></div>`;
+        const list = body.querySelector('#msgList');
+        if (!D.messages.length) {
+          const empty = el('p','muted','');
+          empty.textContent = 'Сообщений пока нет.';
+          list.appendChild(empty);
+        }
+        D.messages.forEach(m => {
+          const row = el('div','list-row');
+          row.innerHTML = `<span class="row-icon">${icon('message')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+          row.querySelector('.row-title').textContent = m.from;
+          row.querySelector('.row-sub').textContent = m.text;
+          row.querySelector('.row-side').textContent = m.time;
+          list.appendChild(row);
+        });
+        const screen = body.querySelector('#oskScreen');
+        let text = '';
+        const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,_-!?'.split('');
+        const kbd = body.querySelector('#oskKeys');
+        keys.forEach(ch => {
+          const b = el('button','osk-key',ch===' '?'␣':ch);
+          b.onclick = () => { text += ch; screen.textContent = text; api.Audio.move(); };
+          kbd.appendChild(b);
+        });
+        const bk = el('button','osk-key wide','Backspace'); bk.onclick=()=>{ text=text.slice(0,-1); screen.textContent=text; api.Audio.back(); }; kbd.appendChild(bk);
+        const clr = el('button','osk-key wide','Clear'); clr.onclick=()=>{ text=''; screen.textContent=''; api.Audio.back(); }; kbd.appendChild(clr);
+        body.querySelector('#msgSend').onclick = () => { if(!text.trim()) { api.Audio.error(); return; } api.showToast('Message Sent', 'Your message was delivered (simulated).', 'message'); text=''; screen.textContent=''; api.Audio.confirm(); };
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openFriends(api) {
+    if (!accountReady(api)) return;
+    api.openModal({
+      title: 'My Friends', icon: 'friends', wide: true,
+      render(body, foot) {
+        const hint = el('p','muted','Загрузка…');
+        body.append(hint);
+        global.XMBAccount.friends().then(list => {
+          hint.remove();
+          if (!list.length) {
+            const empty = el('p','muted','');
+            empty.textContent = 'У вас пока нет друзей. Добавьте друга по 10-символьному коду.';
+            body.append(empty);
+          }
+          list.forEach(f => {
+            const row = el('div','list-row');
+            row.innerHTML = `<span class="row-icon">${icon('user')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+            row.querySelector('.row-title').textContent = f.displayName;
+            row.querySelector('.row-sub').textContent = '@' + f.username;
+            row.querySelector('.row-side').textContent = f.friendCode;
+            row.onclick = () => openChat(f, api);
+            body.appendChild(row);
+          });
+        }).catch(err => { hint.textContent = errorText(err); });
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openChat(f, api) {
+    api.openModal({
+      title: f.displayName || f.name, icon: 'message',
+      render(body, foot) {
+        body.innerHTML = `<div class="chat-friend"><span style="width:52px;height:52px;display:grid;place-items:center">${icon('user')}</span><div><div class="cf-name"></div><div class="cf-status"></div></div><div class="cf-level"></div></div>
+          <div class="msg-thread" id="chatThread"></div>
+          <div style="display:flex;gap:8px;margin-top:12px"><input class="ps-input" id="chatIn" placeholder="Type a message..." maxlength="120"><button class="ps-btn primary" id="chatSend">Send</button></div>`;
+        body.querySelector('.cf-name').textContent = f.displayName || f.name;
+        body.querySelector('.cf-status').textContent = '@' + (f.username || 'friend');
+        body.querySelector('.cf-level').textContent = f.friendCode || '';
+        const inp = body.querySelector('#chatIn'), thread = body.querySelector('#chatThread');
+        const empty = el('p','muted','');
+        empty.textContent = 'Сообщения в этой версии не сохраняются на сервере.';
+        thread.appendChild(empty);
+        function send() {
+          const v = inp.value.trim(); if(!v) return;
+          const b = el('div','msg-bubble me'); b.textContent = v; thread.appendChild(b); inp.value=''; thread.scrollTop=thread.scrollHeight;
+          api.Audio.confirm();
+        }
+        body.querySelector('#chatSend').onclick = send;
+        inp.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); send(); } });
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function siteUrl(value, anchor) {
+    let base = String(value || (global.XMBAccount && global.XMBAccount.serverUrl) || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
+    return base + '/' + (anchor || '');
+  }
+
+  function openOfficialSite(api, anchor, serverValue) {
+    const url = siteUrl(serverValue, anchor);
+    if (bridge && typeof bridge.openExternal === 'function') {
+      bridge.openExternal(url);
+      api.showToast('Official Site', 'Открываю официальный сайт PlayEmulator 3.', 'globe');
+    } else {
+      api.showToast('Official Site', url, 'globe');
+    }
+  }
+
+  function openSignIn(api, openRegister) {
+    api.openModal({
+      title: 'Sign In with Official Site Key', icon: 'signIn', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<div class="site-signin-head">
+            <span class="site-signin-mark">PE3</span>
+            <div><strong>Аккаунт создаётся только на официальном сайте.</strong>
+            <p class="muted" id="siteStatus">Проверяю сервер аккаунтов…</p></div>
+          </div>
+          <p><strong>1.</strong> Откройте официальный сайт и зарегистрируйтесь или восстановите ключ.</p>
+          <div class="site-signin-actions">
+            <button class="ps-btn primary" id="siteOpen">Open Official Site</button>
+            <button class="ps-btn" id="siteRegister">Create Account</button>
+          </div>
+          <p><strong>2.</strong> Скопируйте ключ сессии с сайта и вставьте его здесь:</p>
+          <label>Session key<textarea class="ps-input site-key" id="siteKey" rows="3" spellcheck="false" autocomplete="off" placeholder="Вставьте ключ, который выдал сайт"></textarea></label>
+          <p class="muted" id="siteError"></p>
+          <details class="site-advanced">
+            <summary>Server settings</summary>
+            <label>Server URL<input class="ps-input" id="siteServer" maxlength="160"></label>
+            <p class="muted">По умолчанию используется официальный сайт. Для локальной разработки можно указать <code>http://127.0.0.1:3100</code>.</p>
+          </details>`;
+
+        const status = body.querySelector('#siteStatus');
+        const err = body.querySelector('#siteError');
+        const key = body.querySelector('#siteKey');
+        const server = body.querySelector('#siteServer');
+        const openBtn = body.querySelector('#siteOpen');
+        const registerBtn = body.querySelector('#siteRegister');
+
+        server.value = (global.XMBAccount && global.XMBAccount.serverUrl) || global.XMBAccount.DEFAULT_SERVER;
+
+        global.XMBAccount.getConfig().then(config => {
+          const cfg = config || {};
+          status.textContent = cfg.siteUrl
+            ? 'Официальный сайт: ' + cfg.siteUrl
+            : 'Сервер аккаунтов готов. Регистрация и восстановление ключа — на сайте.';
+        }).catch(e => {
+          status.textContent = errorText(e);
+        });
+
+        openBtn.onclick = () => openOfficialSite(api, '', server.value);
+        registerBtn.onclick = () => openOfficialSite(api, '#register', server.value);
+
+        key.addEventListener('keydown', event => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            submit.click();
+          }
+        });
+
+        const submit = el('button','ps-btn primary','Sign In');
+        submit.onclick = async () => {
+          err.textContent = '';
+          try {
+            const value = key.value.trim();
+            if (!value) throw new Error('Вставьте ключ сессии с официального сайта.');
+            const serverValue = server.value.trim();
+            if (serverValue && serverValue !== global.XMBAccount.serverUrl) {
+              await global.XMBAccount.setServer(serverValue);
+            }
+            await global.XMBAccount.loginWithKey(value);
+            api.closeModal();
+            api.Audio.confirm();
+            api.showToast('Sign In Complete', 'Welcome to PlayEmulator 3', 'user');
+          } catch (e) { err.textContent = errorText(e); api.Audio.error(); }
+        };
+
+        const cancel = el('button','ps-btn','Cancel');
+        cancel.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(submit, cancel);
+
+        if (openRegister) setTimeout(() => openOfficialSite(api, '#register', server.value), 200);
+      }
+    });
+  }
+
+  function openAccount(api) {
+    const account = global.XMBAccount;
+    if (!account || !account.user) { openSignIn(api); return; }
+    api.openModal({
+      title: 'Account', icon: 'user', wide: true,
+      render(body, foot) {
+        const me = account.user;
+        body.innerHTML = `<div class="chat-friend"><span style="width:52px;height:52px;display:grid;place-items:center">${icon('user')}</span><div><div class="cf-name"></div><div class="cf-status"></div></div></div>
+          <h4>Friend code</h4><div class="code-box" id="codeBox">${me.friendCode}</div>
+          <label>Display name<input class="ps-input" id="accName" maxlength="40"></label>
+          <label>Server URL<input class="ps-input" id="accServer" maxlength="120"></label>
+          <p class="muted" id="accError"></p>`;
+        body.querySelector('.cf-name').textContent = me.displayName;
+        body.querySelector('.cf-status').textContent = me.email || me.username || 'Official site account';
+        body.querySelector('#accName').value = me.displayName;
+        body.querySelector('#accServer').value = account.serverUrl;
+        const err = body.querySelector('#accError');
+        const copy = el('button','ps-btn','Copy code');
+        copy.onclick = async () => { await copyText(me.friendCode); api.showToast('Copied', me.friendCode, 'friends'); };
+        const save = el('button','ps-btn primary','Save');
+        save.onclick = async () => {
+          err.textContent = '';
+          try {
+            const server = body.querySelector('#accServer').value.trim();
+            if (server && server !== account.serverUrl) await account.setServer(server);
+            await account.updateProfile(body.querySelector('#accName').value.trim());
+            api.closeModal();
+            api.Audio.confirm();
+            api.showToast('Profile Saved', 'Профиль обновлён.', 'user');
+          } catch (e) { err.textContent = errorText(e); }
+        };
+        const signout = el('button','ps-btn','Sign Out');
+        signout.onclick = async () => {
+          await account.logout();
+          api.closeModal();
+          api.showToast('Signed Out', 'Вы вышли из аккаунта.', 'user');
+        };
+        const close = el('button','ps-btn','Close');
+        close.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(copy, save, signout, close);
+      }
+    });
+  }
+
+  function openMyCode(api) {
+    const account = global.XMBAccount;
+    if (!account || !account.user) { openSignIn(api); return; }
+    api.openModal({
+      title: 'My Friend Code', icon: 'friends', narrow: true,
+      render(body, foot) {
+        body.innerHTML = `<p class="muted">Отправьте этот код другу. По нему он сможет отправить вам заявку.</p>
+          <div class="code-box">${account.user.friendCode}</div>`;
+        const copy = el('button','ps-btn primary','Copy');
+        copy.onclick = async () => { await copyText(account.user.friendCode); api.showToast('Copied', account.user.friendCode, 'friends'); };
+        foot.append(copy);
+      }
+    });
+  }
+
+  function openAddFriend(api) {
+    if (!accountReady(api)) return;
+    api.openModal({
+      title: 'Add a Friend', icon: 'addFriend', narrow: true,
+      render(body, foot) {
+        body.innerHTML = `<p class="muted">Введите код друга — 10 символов (латиница и цифры 2–9).</p>
+          <input class="ps-input" id="friendCode" maxlength="10" placeholder="ABC234DEFG" style="text-transform:uppercase">
+          <p class="muted" id="friendError"></p>`;
+        const inp = body.querySelector('#friendCode');
+        const err = body.querySelector('#friendError');
+        inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase(); });
+        const submit = el('button','ps-btn primary','Send Request');
+        submit.onclick = async () => {
+          err.textContent = '';
+          try {
+            await global.XMBAccount.addFriend(inp.value.trim());
+            api.closeModal();
+            api.Audio.confirm();
+            api.showToast('Friend Request Sent', 'Заявка отправлена.', 'addFriend');
+          } catch (e) { err.textContent = errorText(e); api.Audio.error(); }
+        };
+        foot.append(submit);
+      }
+    });
+  }
+
+  function openFriendRequests(api) {
+    if (!accountReady(api)) return;
+    api.openModal({
+      title: 'Friend Requests', icon: 'addFriend', wide: true,
+      render(body, foot) {
+        const hint = el('p','muted','Загрузка…');
+        body.append(hint);
+        async function load() {
+          hint.textContent = 'Загрузка…';
+          try {
+            const list = await global.XMBAccount.requests();
+            body.querySelectorAll('.request-row').forEach(row => row.remove());
+            if (!list.length) {
+              const empty = el('p','muted','Нет заявок.');
+              empty.className = 'muted request-row';
+              body.appendChild(empty);
+              return;
+            }
+            list.forEach(r => {
+              const row = el('div','list-row request-row');
+              row.innerHTML = `<span class="row-icon">${icon('user')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+              row.querySelector('.row-title').textContent = (r.user && r.user.displayName) || 'Unknown';
+              row.querySelector('.row-sub').textContent = r.direction === 'incoming' ? 'Входящая заявка' : 'Исходящая заявка · ожидает';
+              const side = row.querySelector('.row-side');
+              if (r.direction === 'incoming') {
+                const accept = el('button','ps-btn primary','Accept');
+                accept.onclick = async () => {
+                  try {
+                    await global.XMBAccount.acceptRequest(r.id);
+                    api.showToast('Friend Added', 'Заявка принята.', 'friends');
+                    load();
+                  } catch (e) { api.showToast('Error', errorText(e), 'info'); }
+                };
+                const decline = el('button','ps-btn','Decline');
+                decline.onclick = async () => {
+                  try { await global.XMBAccount.declineRequest(r.id); load(); } catch (e) { api.showToast('Error', errorText(e), 'info'); }
+                };
+                side.append(accept, decline);
+              } else {
+                const cancel = el('button','ps-btn','Cancel');
+                cancel.onclick = async () => {
+                  try { await global.XMBAccount.declineRequest(r.id); load(); } catch (e) { api.showToast('Error', errorText(e), 'info'); }
+                };
+                side.append(cancel);
+              }
+              body.appendChild(row);
+            });
+          } catch (e) { hint.textContent = errorText(e); }
+        }
+        load();
+        const refresh = el('button','ps-btn','Refresh');
+        refresh.onclick = load;
+        foot.append(refresh);
+      }
+    });
+  }
+
+  function openLocalGames(api) {
+    if (!bridge || typeof bridge.getLocalGames !== 'function') {
+      api.showToast('Local Games', 'Доступно только в десктопной версии.', 'gamepad');
+      return;
+    }
+    api.openModal({
+      title: 'Local Games', icon: 'gamepad', wide: true,
+      render(body, foot) {
+        const hint = el('p','muted','Загрузка…');
+        body.append(hint);
+
+        async function load() {
+          hint.textContent = 'Загрузка…';
+          try {
+            const result = await bridge.getLocalGames();
+            const games = (result && result.ok && result.data) || [];
+            body.querySelectorAll('.local-game-row').forEach(row => row.remove());
+            if (!games.length) {
+              const empty = el('p','muted local-game-row','');
+              empty.textContent = 'Локальные игры не добавлены. Нажмите «Add Game» и выберите исполняемый файл.';
+              body.append(empty);
+            }
+            games.forEach(g => {
+              const row = el('div','list-row local-game-row');
+              row.innerHTML = `<span class="row-icon">${icon('gamepad')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+              row.querySelector('.row-title').textContent = g.name;
+              row.querySelector('.row-sub').textContent = g.path;
+              const side = row.querySelector('.row-side');
+              const launch = el('button','ps-btn','Launch');
+              launch.onclick = async () => {
+                const res = await bridge.launchLocalGame(g.id);
+                api.showToast(res && res.ok ? 'Launching Game' : 'Launch Failed',
+                  res && res.ok ? g.name : ((res && res.error) || 'Не удалось запустить игру'), 'gamepad');
+              };
+              const remove = el('button','ps-btn danger','Remove');
+              remove.onclick = async () => {
+                const res = await bridge.removeLocalGame(g.id);
+                if (res && res.ok) {
+                  if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+                  api.showToast('Game Removed', g.name, 'gamepad');
+                  load();
+                } else {
+                  api.showToast('Error', (res && res.error) || 'Не удалось удалить игру', 'info');
+                }
+              };
+              side.append(launch, remove);
+              body.append(row);
+            });
+          } catch (e) { hint.textContent = errorText(e); }
+        }
+
+        const add = el('button','ps-btn primary','Add Game');
+        add.onclick = async () => {
+          const result = await bridge.pickLocalGame();
+          if (result && result.ok) {
+            if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+            api.showToast('Game Added', result.game ? result.game.name : 'Игра добавлена.', 'gamepad');
+            load();
+          } else if (result && !result.canceled) {
+            api.showToast('Error', result.error || 'Не удалось добавить игру', 'info');
+          }
+        };
+        const close = el('button','ps-btn','Close');
+        close.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(add, close);
+        load();
+      }
+    });
+  }
+
+  function openManuals(api) {
+    api.openModal({
+      title: 'Online Instruction Manuals', icon: 'manual', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<h3>PlayEmulator 3 System Manual</h3>
+          <p class="muted">This is a simulated manual viewer.</p>
+          <h4>Navigation</h4><p>Use Arrow Keys/WASD or mouse to navigate the XMB. Press Enter/Click to open, Esc/Backspace to go back.</p>
+          <h4>Options</h4><p>Right-click anywhere or press Tab/M to open the Options side panel.</p>
+          <h4>Games</h4><p>The Game column lists installed Steam games and local games you add yourself. Select a game and press Enter to launch it.</p>`;
+        foot.append(el('button','ps-btn primary','Close'));
+        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+      }
+    });
+  }
+
+  function openPlaylists(api) { api.openModal({ title:'Playlists', icon:'playlist', render(body,foot){ ['Favorites','Chill PlayEmulator 3','Workout','Classics'].forEach(n=>{ const r=el('div','list-row'); r.innerHTML=`<span class="row-icon">${icon('playlist')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div>`; r.querySelector('.row-title').textContent=n; r.querySelector('.row-sub').textContent='Simulated playlist'; body.appendChild(r); }); foot.append(el('button','ps-btn primary','Close')); foot.lastChild.onclick=()=>{api.closeModal();api.Audio.back();}; }}); }
+  function openPlaceholder(title, iconKey, text, api) { api.openModal({ title, icon:iconKey, render(body,foot){ body.append(el('p','','')); body.lastChild.textContent=text; foot.append(el('button','ps-btn primary','OK')); foot.lastChild.onclick=()=>{api.closeModal();api.Audio.confirm();}; }}); }
+
+  /* ---------- Dispatch ---------- */
+  function dispatch(item, api) {
+    const a = item.action;
+    switch(a) {
+      case 'shutdown':
+        api.openModal({ title:'Turn Off System', icon:'power', narrow:true, render(body,foot){
+          body.innerHTML = '<p>Do you want to turn off the system?</p>';
+          const yes = el('button','ps-btn danger','Yes');
+          yes.onclick = () => { api.closeModal(); api.Audio.shutdown(); doShutdown(api); };
+          const no = el('button','ps-btn primary','No');
+          no.onclick = () => { api.closeModal(); api.Audio.back(); };
+          foot.append(yes,no);
+        }}); break;
+      case 'profile': openAccount(api); break;
+      case 'createUser': openSignIn(api, true); break;
+      case 'systemUpdate': openSystemUpdate(api); break;
+      case 'themeSettings': openThemeSettings(api); break;
+      case 'dateTime': openDateTime(api); break;
+      case 'display': openDisplay(api); break;
+      case 'sound': openSound(api); break;
+      case 'networkSettings': openNetworkSettings(api); break;
+      case 'systemInfo': openSystemInfo(api); break;
+      case 'photoGallery': openPhotoGallery(api); break;
+      case 'photoDate': api.showToast('Search by Date','No filter applied (simulated).','calendar'); break;
+      case 'photoUsb': api.showToast('USB Device','No storage device connected.','usb'); break;
+      case 'playlists': openPlaylists(api); break;
+      case 'musicSearch': api.showToast('Search','Music search simulated.','search'); break;
+      case 'synthTracks': openSynthTracks(api); break;
+      case 'bdData': api.showToast('BD Data Utility','1 title · 48.2 GB','disc'); break;
+      case 'videoEditor': api.showToast('Video Editor','Video editor simulated.','videoEditor'); break;
+      case 'mediaServer': api.showToast('Media Server','DLNA server is available.','mediaServer'); break;
+      case 'gameData': api.showToast('Game Data Utility','Installed Steam and local games are listed in the Game column.','gameData'); break;
+      case 'savedData': openSavedData(api); break;
+      case 'trophies': openTrophies(api); break;
+      case 'store': case 'steamStore':
+        if (bridge) bridge.openExternal('https://store.steampowered.com/');
+        else api.showToast('Steam Store', 'https://store.steampowered.com/', 'store');
+        break;
+      case 'addLocalGame':
+        if (!bridge) { api.showToast('Local Games', 'Доступно только в десктопной версии.', 'gamepad'); break; }
+        bridge.pickLocalGame().then(result => {
+          if (result && result.ok) {
+            api.showToast('Game Added', result.game ? result.game.name : 'Игра добавлена.', 'gamepad');
+            if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+            openLocalGames(api);
+          } else if (result && !result.canceled) {
+            api.showToast('Error', result.error || 'Не удалось добавить игру', 'info');
+          }
+        });
+        break;
+      case 'manageLocalGames': openLocalGames(api); break;
+      case 'launchSteam':
+        if (bridge) bridge.launchSteamGame(item.appid);
+        break;
+      case 'launchLocalGame':
+        if (bridge) bridge.launchLocalGame(item.id);
+        break;
+      case 'launchGame':
+        api.showToast('Demo Removed', 'Встроенные демо-игры удалены. Используйте Steam или добавьте локальную игру.', 'gamepad');
+        break;
+      case 'browser': openBrowser(api); break;
+      case 'remotePlay': api.showToast('Remote Play','No remote system found (simulated).','remotePlay'); break;
+      case 'manuals': openManuals(api); break;
+      case 'signIn': openSignIn(api); break;
+      case 'myCode': openMyCode(api); break;
+      case 'whatsNew': openWhatsNew(api); break;
+      case 'home': api.showToast('PlayEmulator 3 Home','Home service simulated.','home'); break;
+      case 'blockList': api.showToast('Block List','0 blocked players','block'); break;
+      case 'addFriend': openAddFriend(api); break;
+      case 'friendRequests': openFriendRequests(api); break;
+      case 'playersMet': api.showToast('Players Met','No recent players.','playersMet'); break;
+      case 'messageBox': openMessages(api); break;
+      case 'onlineFriends': openFriends(api); break;
+      default: api.showToast(item.label, item.sub || '', item.icon || 'info');
+    }
+  }
+
+  function doShutdown(api) {
+    let sd = document.querySelector('.shutdown-screen');
+    if (!sd) { sd = document.createElement('div'); sd.className='shutdown-screen'; sd.innerHTML='<div class="sd-text">POWERING OFF...</div><div class="sd-hint">PRESS ANY KEY TO RESTART</div>'; document.body.appendChild(sd); }
+    requestAnimationFrame(()=>sd.classList.add('on'));
+    const restart = (e) => { e.preventDefault(); sd.classList.remove('on'); window.removeEventListener('keydown', restart); window.removeEventListener('click', restart); api.Audio.chime(); };
+    setTimeout(()=>{ window.addEventListener('keydown', restart); window.addEventListener('click', restart); }, 1200);
+  }
+
+  global.XMBApps = {
+    dispatch, openInfo, openSettings, openThemeSettings, openSystemUpdate,
+    nextTrack: (api)=>nextTrack(api), prevTrack: (api)=>prevTrack(api),
+    toggleMusic: (api)=>toggleMusic(api), playTrack: (api,i)=>playTrack(i,api),
+    stopMusic: (api)=>stopMusic(api), updatePlayer,
+  };
+})(window);

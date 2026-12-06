@@ -1,0 +1,321 @@
+/* ============================================================
+   electron-bridge.js — desktop-only enhancements
+   - persists XMB settings in localStorage
+   - maps a standard gamepad to XMB controls
+   - adds F11 / fullscreen, screenshots and native toasts
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  const bridge = global.electronXMB || null;
+  const SETTINGS_KEY = 'ps3xmb.settings.v1';
+  const DEFAULT_SETTINGS = {
+    theme: 'original',
+    brightness: 1,
+    sparkles: true,
+    time24: true,
+    hud: 1080,
+    keyTone: true,
+  };
+
+  let settingsPatched = false;
+  let contentHooked = false;
+  let localGames = [];
+
+  /* ---------- Settings persistence ---------- */
+  function loadSettings() {
+    try {
+      const raw = global.localStorage.getItem(SETTINGS_KEY);
+      return Object.assign({}, DEFAULT_SETTINGS, raw ? JSON.parse(raw) : {});
+    } catch (_) {
+      return Object.assign({}, DEFAULT_SETTINGS);
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      global.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch (_) { /* storage disabled — non-fatal */ }
+  }
+
+  function patchSettings(XMB) {
+    if (!XMB || settingsPatched || typeof XMB.setSetting !== 'function') return;
+    settingsPatched = true;
+
+    const original = XMB.setSetting;
+    XMB.setSetting = function (key, value) {
+      const result = original.call(XMB, key, value);
+      saveSettings(Object.assign({}, XMB.getState().settings));
+      return result;
+    };
+
+    const saved = loadSettings();
+    Object.keys(saved).forEach((key) => {
+      if (key in XMB.getState().settings && XMB.getState().settings[key] !== saved[key]) {
+        XMB.setSetting(key, saved[key]);
+      }
+    });
+  }
+
+  /* ---------- Native helpers ---------- */
+  function nativeToast(payload) {
+    if (!payload || !global.XMB || typeof global.XMB.showToast !== 'function') return;
+    global.XMB.showToast(payload.title || 'PlayEmulator 3', payload.text || '', payload.icon || 'info');
+  }
+
+  function installNativeShortcuts() {
+    global.addEventListener('keydown', (e) => {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        if (bridge) bridge.toggleFullscreen();
+      }
+    }, true);
+
+    if (bridge && typeof bridge.onToast === 'function') bridge.onToast(nativeToast);
+
+    if (bridge && typeof bridge.onSteamArt === 'function') {
+      bridge.onSteamArt((map) => {
+        if (!map || !global.XMBMedia) return;
+        const steam = global.XMBMedia.getSteam();
+        steam.games.forEach((g) => {
+          const art = map[g.appid];
+          if (!art) return;
+          g.artUrl = art.artUrl;
+          g.heroUrl = art.heroUrl || art.artUrl;
+          g.coverUrl = art.coverUrl || art.posterUrl;
+          g.posterUrl = art.posterUrl;
+        });
+        global.XMBMedia.setSteam(steam);
+      });
+    }
+  }
+
+  /* ---------- Gamepad → keyboard bridge ---------- */
+  const actions = Object.create(null);
+
+  function setAction(name, key, pressed) {
+    let state = actions[name];
+    if (!state) {
+      state = actions[name] = { key: key, pressed: false };
+    }
+    if (state.pressed === pressed) return;
+    state.pressed = pressed;
+    try {
+      global.dispatchEvent(new KeyboardEvent(pressed ? 'keydown' : 'keyup', {
+        key: state.key,
+        bubbles: true,
+        cancelable: true,
+      }));
+    } catch (_) { /* KeyboardEvent unsupported — ignore */ }
+  }
+
+  let bootPressed = false;
+
+  function isTyping() {
+    const el = global.document && global.document.activeElement;
+    if (!el) return false;
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable === true;
+  }
+
+  function pollGamepad() {
+    const XMB = global.XMB;
+    const booted = !!(XMB && XMB.getState && XMB.getState().booted);
+
+    let pad = null;
+    try {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
+      }
+    } catch (_) { pad = null; }
+
+    const btn = (i) => !!(pad && pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5));
+    const axis = (i) => (pad && pad.axes[i]) || 0;
+    const typing = isTyping();
+    const allow = (name) => !typing || name === 'cancel' || name === 'options';
+
+    const values = {
+      up: allow('up') && (btn(12) || axis(1) < -0.55),
+      down: allow('down') && (btn(13) || axis(1) > 0.55),
+      left: allow('left') && (btn(14) || axis(0) < -0.55),
+      right: allow('right') || (btn(15) || axis(0) > 0.55),
+      accept: allow('accept') && (btn(0) || btn(9)),
+      cancel: btn(1) || btn(8),
+      options: allow('options') && btn(3),
+      fullscreen: allow('fullscreen') && btn(2),
+      prevTrack: allow('prevTrack') && btn(4),
+      nextTrack: allow('nextTrack') && btn(5),
+    };
+
+    // During boot any gamepad button should skip the warning / coldboot.
+    if (!booted) {
+      const any = Object.keys(values).some((k) => values[k]);
+      if (any && !bootPressed) {
+        setAction('boot', 'Enter', true);
+        setAction('boot', 'Enter', false);
+      }
+      bootPressed = any;
+      global.requestAnimationFrame(pollGamepad);
+      return;
+    }
+
+    setAction('up', 'ArrowUp', values.up);
+    setAction('down', 'ArrowDown', values.down);
+    setAction('left', 'ArrowLeft', values.left);
+    setAction('right', 'ArrowRight', values.right);
+    setAction('accept', 'Enter', values.accept);
+    setAction('cancel', 'Escape', values.cancel);
+    setAction('options', 'Tab', values.options);
+    setAction('fullscreen', 'F11', values.fullscreen);
+    setAction('prevTrack', 'p', values.prevTrack);
+    setAction('nextTrack', 'n', values.nextTrack);
+
+    global.requestAnimationFrame(pollGamepad);
+  }
+
+  /* ---------- Native library injection ---------- */
+  function makeItem(id, label, sub, icon, action, extra) {
+    return Object.assign({ id, label, sub, icon, action }, extra || {});
+  }
+
+  function category(id) {
+    const D = global.XMB_DATA;
+    return D && D.categories ? D.categories.find((c) => c.id === id) : null;
+  }
+
+  function injectNativeItems() {
+    const media = global.XMBMedia && global.XMBMedia.getLibrary();
+    const steam = global.XMBMedia && global.XMBMedia.getSteam();
+    if (!media || !steam) return;
+
+    ['photo', 'music', 'video', 'game'].forEach((id) => {
+      const c = category(id);
+      if (c) c.items = c.items.filter((i) => !/^native-/.test(i.id));
+    });
+
+    const photo = category('photo');
+    if (photo) photo.items.unshift(makeItem(
+      'native-photos', 'Local Photos',
+      `${media.photos.length} photo(s) · Local library`, 'photo', 'localPhotos'
+    ));
+
+    const music = category('music');
+    if (music) music.items.unshift(makeItem(
+      'native-music', 'Local Music',
+      `${media.music.length} track(s) · Local library`, 'music', 'localMusic'
+    ));
+
+    const video = category('video');
+    if (video) video.items.unshift(makeItem(
+      'native-videos', 'Local Videos',
+      `${media.videos.length} video(s) · Local library`, 'video', 'localVideos'
+    ));
+
+    const game = category('game');
+    if (game) {
+      steam.games.slice(0, 12).forEach((g) => game.items.push(makeItem(
+        'native-steam-' + g.appid, g.name,
+        `Steam · AppID ${g.appid}`, 'gamepad', 'launchSteam', {
+          appid: g.appid,
+          card: g.name.toUpperCase(),
+          art: 'steam-' + g.appid,
+          coverUrl: g.coverUrl || g.posterUrl || g.artUrl,
+          posterUrl: g.posterUrl || g.coverUrl,
+          heroUrl: g.heroUrl || g.artUrl,
+        }
+      )));
+      localGames.forEach((g) => game.items.push(makeItem(
+        'native-local-' + g.id, g.name,
+        `Local game · ${g.path}`, 'gamepad', 'launchLocalGame', {
+          id: g.id,
+          card: g.name.toUpperCase(),
+        }
+      )));
+      game.items.push(makeItem(
+        'native-manage-local', 'Manage Local Games',
+        `${localGames.length} local game(s)`, 'gamepad', 'manageLocalGames'
+      ));
+      game.items.push(makeItem(
+        'native-steam-library', 'Steam Library',
+        steam.installed ? `${steam.games.length} installed game(s)` : 'Steam not detected',
+        'gamepad', 'steamLibrary'
+      ));
+    }
+
+    if (global.XMB && global.XMB.getState().booted) {
+      global.XMB.renderCategories(false);
+      global.XMB.renderItems(false);
+    }
+  }
+
+  async function reloadGames() {
+    if (!bridge || !global.XMBMedia) return;
+    try {
+      const [steamRes, localRes] = await Promise.all([
+        bridge.getSteam(),
+        bridge.getLocalGames(),
+      ]);
+      if (steamRes && steamRes.ok) global.XMBMedia.setSteam(steamRes.data);
+      if (localRes && localRes.ok) localGames = localRes.data || [];
+      injectNativeItems();
+      console.log('[XMB] Games:', steamRes && steamRes.ok
+        ? `${steamRes.data.games.length} Steam / ${localGames.length} local`
+        : `${localGames.length} local`);
+      return true;
+    } catch (err) {
+      console.warn('[XMB] Game library scan failed', err);
+      return false;
+    }
+  }
+
+  async function loadNativeContent() {
+    const Media = global.XMBMedia;
+    if (!bridge || !Media) return;
+
+    if (!contentHooked) {
+      contentHooked = true;
+      const originalSetLibrary = Media.setLibrary;
+      const originalSetSteam = Media.setSteam;
+      Media.setLibrary = function (data) {
+        const result = originalSetLibrary(data);
+        injectNativeItems();
+        return result;
+      };
+      Media.setSteam = function (data) {
+        const result = originalSetSteam(data);
+        injectNativeItems();
+        return result;
+      };
+    }
+
+    try {
+      const mediaRes = await bridge.getMedia();
+      if (mediaRes && mediaRes.ok) Media.setLibrary(mediaRes.data);
+      console.log('[XMB] Media library:', mediaRes && mediaRes.ok
+        ? `${mediaRes.data.photos.length} photos / ${mediaRes.data.videos.length} videos / ${mediaRes.data.music.length} tracks`
+        : 'unavailable');
+      await reloadGames();
+      const steam = Media.getSteam();
+      if (steam && steam.games && steam.games.length) {
+        bridge.cacheSteamArt(steam.games.slice(0, 12).map((g) => g.appid)).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('[XMB] Native library scan failed', err);
+    }
+  }
+
+  /* ---------- Init ---------- */
+  function init() {
+    installNativeShortcuts();
+    patchSettings(global.XMB);
+    global.XMBBridge = { reloadGames };
+    loadNativeContent();
+    global.requestAnimationFrame(pollGamepad);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})(window);

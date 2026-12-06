@@ -1,0 +1,92 @@
+{
+  "name": "playemulator-3",
+  "version": "1.0.4",
+  "description": "Unofficial PlayEmulator 3 XrossMediaBar desktop experience",
+  "main": "main.js",
+  "author": "cawnd3",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "site": "node server/account-server.js",
+    "site:sync": "node scripts/sync-site-downloads.js",
+    "site:deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute playemulator-3 --remote --file worker/schema.sql",
+    "dist": "electron-builder --win",
+    "pack": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.opencode.playemulator3",
+    "productName": "PlayEmulator 3",
+    "copyright": "Unofficial fan-made interface clone.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "css/**/*",
+      "js/**/*",
+      "main.js",
+      "library.js",
+      "updates.js",
+      "preload.js",
+      "server/**/*",
+      "!server/data/**/*",
+      "site/public/index.html",
+      "site/public/styles.css",
+      "site/public/app.js",
+      "site/public/assets/logo.png",
+      "site/public/downloads/update.json",
+      "build/icon.ico",
+      "build/icon.png",
+      "assets/**/*",
+      "!node_modules/**/*",
+      "!dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "site/public/downloads/update.json",
+        "to": "downloads/update.json"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PlayEmulator 3",
+      "installerLanguages": [
+        "en_US",
+        "ru_RU"
+      ],
+      "artifactName": "PlayEmulator-3-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PlayEmulator-3-Portable-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0"
+  }
+}
