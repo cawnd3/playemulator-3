@@ -226,9 +226,13 @@
       )));
       localGames.forEach((g) => game.items.push(makeItem(
         'native-local-' + g.id, g.name,
-        `Local game · ${g.path}`, 'gamepad', 'launchLocalGame', {
+        `Local game ? ${g.path}`, g.iconUrl ? '' : 'gamepad', 'launchLocalGame', {
           id: g.id,
           card: g.name.toUpperCase(),
+          iconUrl: g.iconUrl || '',
+          coverUrl: g.coverUrl || g.iconUrl || '',
+          posterUrl: g.coverUrl || g.iconUrl || '',
+          heroUrl: g.coverUrl || '',
         }
       )));
       game.items.push(makeItem(

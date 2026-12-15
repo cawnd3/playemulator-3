@@ -986,29 +986,32 @@
 
   function openLocalGames(api) {
     if (!bridge || typeof bridge.getLocalGames !== 'function') {
-      api.showToast('Local Games', 'Доступно только в десктопной версии.', 'gamepad');
+      api.showToast('Local Games', '???????? ?????? ? ?????????? ??????.', 'gamepad');
       return;
     }
     api.openModal({
       title: 'Local Games', icon: 'gamepad', wide: true,
       render(body, foot) {
-        const hint = el('p','muted','Загрузка…');
+        const hint = el('p','muted','????????...');
         body.append(hint);
 
         async function load() {
-          hint.textContent = 'Загрузка…';
+          hint.textContent = '????????...';
           try {
             const result = await bridge.getLocalGames();
             const games = (result && result.ok && result.data) || [];
             body.querySelectorAll('.local-game-row').forEach(row => row.remove());
             if (!games.length) {
               const empty = el('p','muted local-game-row','');
-              empty.textContent = 'Локальные игры не добавлены. Нажмите «Add Game» и выберите исполняемый файл.';
+              empty.textContent = '????????? ???? ?? ?????????. ??????? ?Add Game? ? ???????? ??????????? ???? ????.';
               body.append(empty);
             }
             games.forEach(g => {
               const row = el('div','list-row local-game-row');
-              row.innerHTML = `<span class="row-icon">${icon('gamepad')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+              const thumb = g.iconUrl || g.coverUrl
+                ? `<img class="local-game-thumb" src="${g.iconUrl || g.coverUrl}" alt="">`
+                : `<span class="row-icon">${icon('gamepad')}</span>`;
+              row.innerHTML = `${thumb}<div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
               row.querySelector('.row-title').textContent = g.name;
               row.querySelector('.row-sub').textContent = g.path;
               const side = row.querySelector('.row-side');
@@ -1016,7 +1019,42 @@
               launch.onclick = async () => {
                 const res = await bridge.launchLocalGame(g.id);
                 api.showToast(res && res.ok ? 'Launching Game' : 'Launch Failed',
-                  res && res.ok ? g.name : ((res && res.error) || 'Не удалось запустить игру'), 'gamepad');
+                  res && res.ok ? g.name : ((res && res.error) || '?? ??????? ????????? ????.'), 'gamepad');
+              };
+              const coverBtn = el('button','ps-btn','Cover');
+              coverBtn.onclick = async () => {
+                const pick = await bridge.pickLocalGameArt('cover');
+                if (!pick || pick.canceled || !pick.ok) return;
+                const res = await bridge.updateLocalGame(g.id, { coverPath: pick.path });
+                if (res && res.ok) {
+                  if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+                  api.showToast('Cover Updated', g.name, 'photo');
+                  load();
+                } else {
+                  api.showToast('Error', (res && res.error) || '?? ??????? ?????????? ???????.', 'info');
+                }
+              };
+              const iconBtn = el('button','ps-btn','Icon');
+              iconBtn.onclick = async () => {
+                const pick = await bridge.pickLocalGameArt('icon');
+                if (!pick || pick.canceled || !pick.ok) return;
+                const res = await bridge.updateLocalGame(g.id, { iconPath: pick.path });
+                if (res && res.ok) {
+                  if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+                  api.showToast('Icon Updated', g.name, 'photo');
+                  load();
+                } else {
+                  api.showToast('Error', (res && res.error) || '?? ??????? ?????????? ??????.', 'info');
+                }
+              };
+              const clearBtn = el('button','ps-btn','Clear Art');
+              clearBtn.onclick = async () => {
+                const res = await bridge.updateLocalGame(g.id, { coverPath: '', iconPath: '' });
+                if (res && res.ok) {
+                  if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
+                  api.showToast('Artwork Cleared', g.name, 'gamepad');
+                  load();
+                }
               };
               const remove = el('button','ps-btn danger','Remove');
               remove.onclick = async () => {
@@ -1026,10 +1064,10 @@
                   api.showToast('Game Removed', g.name, 'gamepad');
                   load();
                 } else {
-                  api.showToast('Error', (res && res.error) || 'Не удалось удалить игру', 'info');
+                  api.showToast('Error', (res && res.error) || '?? ??????? ??????? ????.', 'info');
                 }
               };
-              side.append(launch, remove);
+              side.append(launch, coverBtn, iconBtn, clearBtn, remove);
               body.append(row);
             });
           } catch (e) { hint.textContent = errorText(e); }
@@ -1040,10 +1078,10 @@
           const result = await bridge.pickLocalGame();
           if (result && result.ok) {
             if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
-            api.showToast('Game Added', result.game ? result.game.name : 'Игра добавлена.', 'gamepad');
+            api.showToast('Game Added', result.game ? result.game.name : '???? ?????????.', 'gamepad');
             load();
           } else if (result && !result.canceled) {
-            api.showToast('Error', result.error || 'Не удалось добавить игру', 'info');
+            api.showToast('Error', result.error || '?? ??????? ???????? ????.', 'info');
           }
         };
         const close = el('button','ps-btn','Close');

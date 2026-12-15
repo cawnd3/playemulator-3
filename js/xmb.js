@@ -221,9 +221,10 @@
       el.type = 'button';
       el.className = 'xmb-item';
       el.dataset.index = i;
-      const iconHtml = item.coverUrl
-        ? `<span class="item-icon-wrap"><img class="xmb-cover" src="${item.coverUrl}" alt="" loading="lazy"></span>`
-        : `<span class="item-icon-wrap">${icon(item.icon,'xmb-svg item-svg')}</span>`;
+      const artUrl = item.iconUrl || item.coverUrl || '';
+      const iconHtml = artUrl
+        ? `<span class="item-icon-wrap"><img class="xmb-cover" src="${artUrl}" alt="" loading="lazy" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend', \`${icon(item.icon || 'gamepad','xmb-svg item-svg')}\`)"></span>`
+        : `<span class="item-icon-wrap">${icon(item.icon || 'gamepad','xmb-svg item-svg')}</span>`;
       el.innerHTML = `
         ${iconHtml}
         <span class="item-copy">

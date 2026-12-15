@@ -638,6 +638,29 @@ ipcMain.handle('xmb:remove-local-game', async (_event, id) => {
   }
 });
 
+ipcMain.handle('xmb:update-local-game', async (_event, id, patch) => {
+  try {
+    const result = library.updateLocalGame(userData, String(id || ''), patch && typeof patch === 'object' ? patch : {});
+    return Object.assign(result, { data: library.listLocalGames(userData) });
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+ipcMain.handle('xmb:pick-local-game-art', async (_event, kind) => {
+  const artKind = kind === 'icon' ? 'icon' : 'cover';
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: artKind === 'icon' ? 'Choose game icon' : 'Choose game cover',
+    filters: [
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+    properties: ['openFile'],
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  return { ok: true, path: result.filePaths[0] };
+});
+
 ipcMain.handle('xmb:launch-local-game', async (_event, id) => {
   const game = library.listLocalGames(userData).find(g => g.id === id);
   if (!game) return { ok: false, error: 'Игра не найдена' };
