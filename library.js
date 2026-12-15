@@ -145,6 +145,199 @@ async function scanMedia(userData) {
   return { photos, videos, music, folders, custom: readConfig(userData) };
 }
 
+/* ---------- Steam ---------- */
+function findSteamPath() {
+  const candidates = [];
+  try {
+    const out = execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], {
+      encoding: 'utf8',
+      timeout: 4000,
+      windowsHide: true,
+    });
+    const match = out.match(/SteamPath\s+REG_SZ\s+(.+)/i);
+    if (match) candidates.push(match[1].trim());
+  } catch (_) { /* registry missing */ }
+
+  const pf32 = process.env['ProgramFiles(x86)'];
+  const pf = process.env.ProgramFiles;
+  if (pf32) candidates.push(path.join(pf32, 'Steam'));
+  if (pf) candidates.push(path.join(pf, 'Steam'));
+  candidates.push(path.join(os.homedir(), 'AppData', 'Local', 'Steam'));
+
+  for (const c of candidates) {
+    if (c && fs.existsSync(path.join(c, 'steamapps'))) return c;
+  }
+  return null;
+}
+
+function parseLibraryFolders(text) {
+  const paths = [];
+  const re = /"path"\s+"([^"]+)"/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    paths.push(m[1].replace(/\\\\/g, '\\'));
+  }
+  return paths;
+}
+
+function parseManifest(text) {
+  const id = (text.match(/"appid"\s+"(\d+)"/i) || [])[1];
+  const name = (text.match(/"name"\s+"([^"]+)"/i) || [])[1];
+  if (!id || !name) return null;
+  return { appid: id, name: name.replace(/\\\\/g, '\\') };
+}
+
+function scanSteam() {
+  const steam = findSteamPath();
+  if (!steam) return { installed: false, path: null, games: [] };
+
+  const libraries = [steam];
+  const vdf = path.join(steam, 'steamapps', 'libraryfolders.vdf');
+  try {
+    if (fs.existsSync(vdf)) {
+      parseLibraryFolders(fs.readFileSync(vdf, 'utf8')).forEach((p) => {
+        if (p && !libraries.some((l) => l.toLowerCase() === p.toLowerCase())) libraries.push(p);
+      });
+    }
+  } catch (_) { /* unreadable vdf */ }
+
+  const games = [];
+  for (const library of libraries) {
+    const appsDir = path.join(library, 'steamapps');
+    let files = [];
+    try {
+      files = fs.readdirSync(appsDir).filter((f) => /^appmanifest_\d+\.acf$/i.test(f));
+    } catch (_) { continue; }
+    for (const file of files) {
+      try {
+        const full = path.join(appsDir, file);
+        const info = parseManifest(fs.readFileSync(full, 'utf8'));
+        if (!info || /redistributable|steamworks/i.test(info.name)) continue;
+        const stat = fs.statSync(full);
+        games.push(Object.assign(info, {
+          id: 'steam-' + info.appid,
+          icon: 'gamepad',
+          library,
+          installDir: path.join(appsDir, 'common'),
+          mtime: stat.mtimeMs,
+          artUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${info.appid}/library_hero_2x.jpg`,
+          heroUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${info.appid}/library_hero_2x.jpg`,
+          coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${info.appid}/library_600x900_2x.jpg`,
+          posterUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${info.appid}/library_600x900_2x.jpg`,
+        }));
+      } catch (_) { /* broken manifest */ }
+    }
+  }
+
+  const seen = new Set();
+  const unique = games
+    .filter((g) => !seen.has(g.appid) && seen.add(g.appid))
+    .sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+
+  return { installed: true, path: steam, games: unique };
+}
+
+function steamArtDir(userData) {
+  return path.join(userData, 'steam-art');
+}
+
+async function downloadFile(url, file) {
+  try {
+    if (fs.existsSync(file) && fs.statSync(file).size > 0) return true;
+  } catch (_) { /* re-download */ }
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!buffer.length) throw new Error('Empty response');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, buffer);
+  return true;
+}
+
+async function downloadFirst(dir, id, candidates, fallbackUrl) {
+  for (const candidate of candidates) {
+    const file = path.join(dir, `${id}-${candidate.file}.jpg`);
+    try {
+      await downloadFile(`https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/${candidate.remote}`, file);
+      return pathToFileURL(file).href;
+    } catch (_) { /* try next quality level */ }
+  }
+  return fallbackUrl;
+}
+
+async function cacheSteamArt(userData, appids) {
+  const dir = steamArtDir(userData);
+  const out = {};
+  const ids = (Array.isArray(appids) ? appids : []).slice(0, 24).filter((id) => /^\d+$/.test(String(id)));
+  await Promise.all(ids.map(async (id) => {
+    const headerUrl = `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/header.jpg`;
+    const [heroUrl, posterUrl] = await Promise.all([
+      downloadFirst(dir, id, [
+        { remote: 'library_hero_2x.jpg', file: 'hero2x' },
+        { remote: 'library_hero.jpg', file: 'hero' },
+      ], headerUrl),
+      downloadFirst(dir, id, [
+        { remote: 'library_600x900_2x.jpg', file: 'poster2x' },
+        { remote: 'library_600x900.jpg', file: 'poster' },
+      ], headerUrl),
+    ]);
+    out[id] = { artUrl: heroUrl, heroUrl, coverUrl: posterUrl, posterUrl };
+  }));
+  return out;
+}
+
+/* ---------- Локальные игры (не из Steam) ---------- */
+function localGamesFile(userData) {
+  return path.join(userData, 'local-games.json');
+}
+
+function listLocalGames(userData) {
+  try {
+    const games = JSON.parse(fs.readFileSync(localGamesFile(userData), 'utf8'));
+    return Array.isArray(games) ? games.filter(g => g && g.id && g.path) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveLocalGames(userData, games) {
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(localGamesFile(userData), JSON.stringify(games, null, 2), 'utf8');
+}
+
+function addLocalGame(userData, game) {
+  const file = String(game && game.path || '');
+  if (!file || !fs.existsSync(file)) return { ok: false, error: 'Файл не найден' };
+  const games = listLocalGames(userData);
+  const id = crypto.createHash('sha1').update(file.toLowerCase()).digest('hex').slice(0, 12);
+  if (games.some(g => g.id === id)) return { ok: false, error: 'Эта игра уже добавлена' };
+  const name = String(game.name || '').trim() || path.basename(file).replace(/\.[^.]+$/, '');
+  games.push({ id, name, path: file, addedAt: Date.now() });
+  saveLocalGames(userData, games);
+  return { ok: true, game: { id, name, path: file } };
+}
+
+function removeLocalGame(userData, id) {
+  const games = listLocalGames(userData);
+  const next = games.filter(g => g.id !== id);
+  if (next.length === games.length) return { ok: false, error: 'Игра не найдена' };
+  saveLocalGames(userData, next);
+  return { ok: true, games: next };
+}
+
+module.exports = {
+  KINDS,
+  getFolders,
+  addFolder,
+  removeFolder,
+  scanMedia,
+  scanSteam,
+  cacheSteamArt,
+  listLocalGames,
+  addLocalGame,
+  removeLocalGame,
+};
+
 /* ---------- Local games (not from Steam) ---------- */
 function localGamesFile(userData) {
   return path.join(userData, 'local-games.json');

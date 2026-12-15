@@ -96,8 +96,8 @@ npm run dist
 
 Готовые файлы появятся в `dist\`:
 
-- `PlayEmulator-3-Setup-1.0.5.exe` — установщик;
-- `PlayEmulator-3-Portable-1.0.5.exe` — portable-версия.
+- `PlayEmulator-3-Setup-1.0.6.exe` — установщик;
+- `PlayEmulator-3-Portable-1.0.6.exe` — portable-версия.
 
 ## Структура
 
