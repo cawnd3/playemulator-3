@@ -1,10 +1,10 @@
 {
-  "version": "1.0.6",
-  "published": "2026-12-15",
+  "version": "1.0.7",
+  "published": "2026-05-13",
   "title": "PlayEmulator 3",
-  "notes": "Горячее исправление: устранён вылет при запуске версии 1.0.5.\nНовый логотип PlayEmulator 3 в приложении и на сайте.\nДля локальных игр можно выбрать обложку и иконку (аватарку) прямо в Manage Local Games.",
-  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.6/PlayEmulator-3-Setup-1.0.6.exe",
-  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.6/PlayEmulator-3-Portable-1.0.6.exe",
-  "setupSize": 111559242,
-  "portableSize": 101369055
+  "notes": "Чаты между друзьями: список диалогов, история и отправка сообщений (только между подтверждёнными друзьями, для зарегистрированных пользователей).\nИсправлена проверка/установка обновлений на сетях с проблемным IPv6 (workers.dev).\nИсправлен значок PlayEmulator 3 Network (PE) и загрузка официального сайта.",
+  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Setup-1.0.7.exe",
+  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Portable-1.0.7.exe",
+  "setupSize": 111560715,
+  "portableSize": 101370880
 }

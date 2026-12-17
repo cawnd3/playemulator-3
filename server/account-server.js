@@ -22,7 +22,7 @@ const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без 0/O/1
 const FRIEND_CODE_LENGTH = 10;
 
 function blank() {
-  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [] };
+  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [] };
 }
 
 function load() {
@@ -32,6 +32,7 @@ function load() {
     Object.keys(db).forEach(key => {
       if (Array.isArray(parsed[key])) db[key] = parsed[key];
     });
+    if (!Array.isArray(db.messages)) db.messages = [];
     return db;
   } catch (_) {
     return blank();
@@ -314,6 +315,72 @@ function declineRequest(token, body) {
   return { ok: true };
 }
 
+
+function sanitizeMessageBody(body) {
+  const text = String(body || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!text) fail('Введите сообщение');
+  if (text.length > 1000) fail('Сообщение слишком длинное (максимум 1000 символов)');
+  return text;
+}
+
+function ensureFriendPair(userId, friendId) {
+  const friend = db.users.find(u => u.id === friendId);
+  if (!friend) fail('Пользователь не найден', 404);
+  if (!areFriends(userId, friendId)) fail('Чат доступен только между друзьями', 403);
+  return friend;
+}
+
+function listThreads(token) {
+  const user = auth(token);
+  const friends = listFriends(token);
+  return friends.map(friend => {
+    const thread = db.messages.filter(m =>
+      (m.fromId === user.id && m.toId === friend.id) || (m.fromId === friend.id && m.toId === user.id)
+    );
+    const last = thread.length ? thread[thread.length - 1] : null;
+    const unread = thread.filter(m => m.toId === user.id && !m.readAt).length;
+    return {
+      friend: publicUser(friend),
+      lastMessage: last ? { id: last.id, fromId: last.fromId, toId: last.toId, body: last.body, createdAt: last.createdAt } : null,
+      unread,
+    };
+  }).sort((a, b) => {
+    const at = a.lastMessage ? a.lastMessage.createdAt : 0;
+    const bt = b.lastMessage ? b.lastMessage.createdAt : 0;
+    if (bt !== at) return bt - at;
+    return (a.friend.displayName || '').localeCompare(b.friend.displayName || '');
+  });
+}
+
+function listMessages(token, query) {
+  const user = auth(token);
+  const friendId = String((query && query.with) || '');
+  ensureFriendPair(user.id, friendId);
+  const limitRaw = Number((query && query.limit) || 100);
+  const limit = Math.max(1, Math.min(200, Number.isFinite(limitRaw) ? limitRaw : 100));
+  let changed = false;
+  const now = Date.now();
+  const thread = db.messages
+    .filter(m => (m.fromId === user.id && m.toId === friendId) || (m.fromId === friendId && m.toId === user.id))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  thread.forEach(m => {
+    if (m.toId === user.id && !m.readAt) { m.readAt = now; changed = true; }
+  });
+  if (changed) save();
+  const slice = thread.slice(-limit);
+  return slice.map(m => ({ id: m.id, fromId: m.fromId, toId: m.toId, body: m.body, createdAt: m.createdAt, readAt: m.readAt || null, mine: m.fromId === user.id }));
+}
+
+function sendMessage(token, body) {
+  const user = auth(token);
+  const to = String(body.to || body.friendId || '');
+  const friend = ensureFriendPair(user.id, to);
+  const message = { id: uid('msg'), fromId: user.id, toId: friend.id, body: sanitizeMessageBody(body.body || body.text), createdAt: Date.now(), readAt: null };
+  db.messages.push(message);
+  save();
+  return { id: message.id, fromId: message.fromId, toId: message.toId, body: message.body, createdAt: message.createdAt, readAt: null, mine: true };
+}
+
 function removeFriend(token, body) {
   const user = auth(token);
   const friendId = String(body.friendId || '');
@@ -496,6 +563,10 @@ const routes = {
   'POST /api/friend-accept': body => acceptRequest(body.token, body),
   'POST /api/friend-decline': body => declineRequest(body.token, body),
   'POST /api/friend-remove': body => removeFriend(body.token, body),
+
+  'GET /api/chat/threads': (_body, url) => listThreads(url.searchParams.get('token')),
+  'GET /api/chat/messages': (_body, url) => listMessages(url.searchParams.get('token'), { with: url.searchParams.get('with'), limit: url.searchParams.get('limit') }),
+  'POST /api/chat/send': body => sendMessage(body.token, body),
 };
 
 const server = http.createServer((req, res) => {

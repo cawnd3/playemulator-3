@@ -63,7 +63,7 @@
     if (started) return;
     started = true;
     setTimeout(() => {
-      check().catch((err) => console.warn('[PlayEmulator 3] Update check failed:', err.message || err));
+      check().catch((err) => console.warn('[PlayEmulator 3] Update check failed:', err && err.message ? err.message : err));
     }, 1200);
   }
 

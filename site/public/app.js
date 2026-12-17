@@ -130,7 +130,7 @@
       });
   }
 
-  async function loadDownloadInfo() {
+  async async function loadDownloadInfo() {
     const link = $('downloadButton');
     if (!link) return;
     try {

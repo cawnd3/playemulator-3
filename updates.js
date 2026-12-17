@@ -27,7 +27,11 @@ function getJSON(url, redirects) {
     try { target = new URL(url); } catch (_) { return reject(new Error('Invalid update URL')); }
     if (!['http:', 'https:'].includes(target.protocol)) return reject(new Error('Unsupported update URL'));
     const transport = target.protocol === 'https:' ? https : http;
-    const request = transport.get(target, { headers: { 'User-Agent': 'PlayEmulator-3-Updater' } }, response => {
+    const request = transport.get(target, {
+      headers: { 'User-Agent': 'PlayEmulator-3-Updater', 'Accept': 'application/json' },
+      timeout: 15000,
+      autoSelectFamily: true,
+    }, response => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && (redirects || 0) < 4) {
         response.resume();
         return resolve(getJSON(new URL(response.headers.location, target).toString(), (redirects || 0) + 1));
@@ -40,9 +44,10 @@ function getJSON(url, redirects) {
           resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
         } catch (err) { reject(err); }
       });
+      response.on('error', reject);
     });
     request.on('error', reject);
-    request.setTimeout(10000, () => request.destroy(new Error('Update server did not respond')));
+    request.on('timeout', () => request.destroy(new Error('Update server did not respond')));
   });
 }
 
@@ -81,7 +86,11 @@ function downloadFile(serverUrl, file, destination, onProgress) {
   function start(target, redirects) {
     const transport = target.protocol === 'https:' ? https : http;
     return new Promise((resolve, reject) => {
-      const request = transport.get(target, { headers: { 'User-Agent': 'PlayEmulator-3-Updater' } }, response => {
+      const request = transport.get(target, {
+        headers: { 'User-Agent': 'PlayEmulator-3-Updater' },
+        timeout: 30000,
+        autoSelectFamily: true,
+      }, response => {
         if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && redirects < 4) {
           response.resume();
           return resolve(start(new URL(response.headers.location, target), redirects + 1));
@@ -108,7 +117,7 @@ function downloadFile(serverUrl, file, destination, onProgress) {
         response.pipe(stream);
       });
       request.on('error', reject);
-      request.setTimeout(30000, () => request.destroy(new Error('Download timed out')));
+      request.on('timeout', () => request.destroy(new Error('Download timed out')));
     });
   }
 

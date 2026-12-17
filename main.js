@@ -126,6 +126,7 @@ function apiRequest(request) {
       ),
       timeout: 20000,
       autoSelectFamily: true,
+      servername: target.hostname,
     }, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));

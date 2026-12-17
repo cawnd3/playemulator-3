@@ -152,6 +152,12 @@
   function acceptRequest(requestId) { return request('/api/friend-accept', { token, requestId }); }
   function declineRequest(requestId) { return request('/api/friend-decline', { token, requestId }); }
   function removeFriend(friendId) { return request('/api/friend-remove', { token, friendId }); }
+  function chatThreads() { return request('/api/chat/threads', { token }, 'GET'); }
+  function chatMessages(withUserId, limit) {
+    const q = new URLSearchParams({ token, with: String(withUserId || ''), limit: String(limit || 100) });
+    return request('/api/chat/messages?' + q.toString(), null, 'GET');
+  }
+  function sendChatMessage(to, body) { return request('/api/chat/send', { token, to, body }); }
 
   async function setServer(url) {
     baseUrl = normalize(url || DEFAULT_SERVER);
@@ -179,6 +185,9 @@
     acceptRequest,
     declineRequest,
     removeFriend,
+    chatThreads,
+    chatMessages,
+    sendChatMessage,
     setServer,
     onChange(fn) {
       if (typeof fn !== 'function') return () => {};

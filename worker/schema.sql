@@ -40,3 +40,14 @@ CREATE TABLE IF NOT EXISTS friend_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_requests_to ON friend_requests(to_id, status);
 CREATE INDEX IF NOT EXISTS idx_requests_from ON friend_requests(from_id, status);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  from_id TEXT NOT NULL,
+  to_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(from_id, to_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_thread_to ON messages(to_id, from_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_to_unread ON messages(to_id, read_at);

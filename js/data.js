@@ -90,7 +90,7 @@
         it('friendRequests', 'Friend Requests', 'No pending requests', 'addFriend', 'friendRequests'),
         it('myCode', 'My Friend Code', 'Share it with friends', 'friends', 'myCode'),
         it('playersMet', 'Players Met', 'No recent players', 'playersMet', 'playersMet'),
-        it('messageBox', 'Message Box', 'No messages', 'message', 'messageBox'),
+        it('messageBox', 'Message Box', 'Chat with friends', 'message', 'messageBox'),
         it('onlineFriends', 'My Friends', 'Sign in to see friends', 'online', 'onlineFriends')
       ]
     }

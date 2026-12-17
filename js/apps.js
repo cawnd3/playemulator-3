@@ -656,38 +656,54 @@
   }
 
   function openMessages(api) {
+    if (!accountReady(api)) return;
     api.openModal({
       title: 'Message Box', icon: 'message', wide: true,
       render(body, foot) {
-        body.innerHTML = `<div id="msgList"></div><h4>Compose</h4><div class="osk-wrap"><div><div class="osk-screen" id="oskScreen"></div><div class="osk-keys" id="oskKeys" style="margin-top:10px"></div></div><div><p class="muted">On-screen keyboard (simulated). Click keys to type.</p><button class="ps-btn primary" id="msgSend">Send</button></div></div>`;
-        const list = body.querySelector('#msgList');
-        if (!D.messages.length) {
-          const empty = el('p','muted','');
-          empty.textContent = 'Сообщений пока нет.';
-          list.appendChild(empty);
+        const status = el('p', 'muted', 'Загрузка...');
+        const list = el('div', '', '');
+        body.append(status, list);
+
+        async function load() {
+          try {
+            const threads = await global.XMBAccount.chatThreads();
+            if (!body.isConnected) return;
+            status.remove();
+            list.innerHTML = '';
+            if (!threads.length) {
+              const empty = el('p', 'muted', 'Пока нет друзей для чата. Добавьте друга по коду, чтобы начать переписку.');
+              list.appendChild(empty);
+              return;
+            }
+            threads.forEach(t => {
+              const f = t.friend || {};
+              const row = el('button', 'list-row');
+              row.type = 'button';
+              row.style.width = '100%';
+              row.style.textAlign = 'left';
+              row.style.cursor = 'pointer';
+              const preview = t.lastMessage ? String(t.lastMessage.body || '').replace(/\s+/g, ' ').slice(0, 60) : 'Нет сообщений';
+              const when = t.lastMessage && t.lastMessage.createdAt ? new Date(t.lastMessage.createdAt).toLocaleString() : '';
+              const unread = t.unread ? ' • ' + t.unread + ' new' : '';
+              row.innerHTML = `<span class="row-icon">${icon('message')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
+              row.querySelector('.row-title').textContent = f.displayName || 'Friend';
+              row.querySelector('.row-sub').textContent = preview;
+              row.querySelector('.row-side').textContent = (when + unread).trim();
+              row.onclick = () => { api.Audio.confirm(); openChat(f, api); };
+              list.appendChild(row);
+            });
+          } catch (err) {
+            if (!body.isConnected) return;
+            status.textContent = errorText(err);
+          }
         }
-        D.messages.forEach(m => {
-          const row = el('div','list-row');
-          row.innerHTML = `<span class="row-icon">${icon('message')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
-          row.querySelector('.row-title').textContent = m.from;
-          row.querySelector('.row-sub').textContent = m.text;
-          row.querySelector('.row-side').textContent = m.time;
-          list.appendChild(row);
-        });
-        const screen = body.querySelector('#oskScreen');
-        let text = '';
-        const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,_-!?'.split('');
-        const kbd = body.querySelector('#oskKeys');
-        keys.forEach(ch => {
-          const b = el('button','osk-key',ch===' '?'␣':ch);
-          b.onclick = () => { text += ch; screen.textContent = text; api.Audio.move(); };
-          kbd.appendChild(b);
-        });
-        const bk = el('button','osk-key wide','Backspace'); bk.onclick=()=>{ text=text.slice(0,-1); screen.textContent=text; api.Audio.back(); }; kbd.appendChild(bk);
-        const clr = el('button','osk-key wide','Clear'); clr.onclick=()=>{ text=''; screen.textContent=''; api.Audio.back(); }; kbd.appendChild(clr);
-        body.querySelector('#msgSend').onclick = () => { if(!text.trim()) { api.Audio.error(); return; } api.showToast('Message Sent', 'Your message was delivered (simulated).', 'message'); text=''; screen.textContent=''; api.Audio.confirm(); };
-        foot.append(el('button','ps-btn primary','Close'));
-        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+
+        load();
+        const refresh = el('button', 'ps-btn', 'Refresh');
+        refresh.onclick = () => { api.Audio.move(); status.textContent = 'Загрузка...'; if (!status.isConnected) body.insertBefore(status, list); load(); };
+        const close = el('button', 'ps-btn primary', 'Close');
+        close.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(refresh, close);
       }
     });
   }
@@ -697,54 +713,123 @@
     api.openModal({
       title: 'My Friends', icon: 'friends', wide: true,
       render(body, foot) {
-        const hint = el('p','muted','Загрузка…');
+        const hint = el('p', 'muted', 'Загрузка...');
         body.append(hint);
         global.XMBAccount.friends().then(list => {
+          if (!body.isConnected) return;
           hint.remove();
           if (!list.length) {
-            const empty = el('p','muted','');
-            empty.textContent = 'У вас пока нет друзей. Добавьте друга по 10-символьному коду.';
+            const empty = el('p', 'muted', 'У вас пока нет друзей. Добавьте друга по 10-символьному коду.');
             body.append(empty);
           }
           list.forEach(f => {
-            const row = el('div','list-row');
+            const row = el('div', 'list-row');
+            row.style.cursor = 'pointer';
             row.innerHTML = `<span class="row-icon">${icon('user')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
             row.querySelector('.row-title').textContent = f.displayName;
-            row.querySelector('.row-sub').textContent = '@' + f.username;
+            row.querySelector('.row-sub').textContent = '@' + (f.username || f.email || 'friend') + ' • нажмите, чтобы открыть чат';
             row.querySelector('.row-side').textContent = f.friendCode;
-            row.onclick = () => openChat(f, api);
+            row.onclick = () => { api.Audio.confirm(); openChat(f, api); };
             body.appendChild(row);
           });
-        }).catch(err => { hint.textContent = errorText(err); });
-        foot.append(el('button','ps-btn primary','Close'));
-        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+        }).catch(err => {
+          if (!body.isConnected) return;
+          hint.textContent = errorText(err);
+        });
+        foot.append(el('button', 'ps-btn primary', 'Close'));
+        foot.lastChild.onclick = () => { api.closeModal(); api.Audio.back(); };
       }
     });
   }
 
   function openChat(f, api) {
+    if (!accountReady(api)) return;
     api.openModal({
-      title: f.displayName || f.name, icon: 'message',
+      title: f.displayName || f.name || 'Chat', icon: 'message', wide: true,
       render(body, foot) {
         body.innerHTML = `<div class="chat-friend"><span style="width:52px;height:52px;display:grid;place-items:center">${icon('user')}</span><div><div class="cf-name"></div><div class="cf-status"></div></div><div class="cf-level"></div></div>
           <div class="msg-thread" id="chatThread"></div>
-          <div style="display:flex;gap:8px;margin-top:12px"><input class="ps-input" id="chatIn" placeholder="Type a message..." maxlength="120"><button class="ps-btn primary" id="chatSend">Send</button></div>`;
-        body.querySelector('.cf-name').textContent = f.displayName || f.name;
-        body.querySelector('.cf-status').textContent = '@' + (f.username || 'friend');
+          <p class="muted" id="chatStatus" style="margin-top:8px"></p>
+          <div style="display:flex;gap:8px;margin-top:12px"><input class="ps-input" id="chatIn" placeholder="Type a message..." maxlength="1000"><button class="ps-btn primary" id="chatSend">Send</button></div>`;
+        body.querySelector('.cf-name').textContent = f.displayName || f.name || 'Friend';
+        body.querySelector('.cf-status').textContent = '@' + (f.username || f.email || 'friend') + ' • чат только между друзьями';
         body.querySelector('.cf-level').textContent = f.friendCode || '';
-        const inp = body.querySelector('#chatIn'), thread = body.querySelector('#chatThread');
-        const empty = el('p','muted','');
-        empty.textContent = 'Сообщения в этой версии не сохраняются на сервере.';
-        thread.appendChild(empty);
-        function send() {
-          const v = inp.value.trim(); if(!v) return;
-          const b = el('div','msg-bubble me'); b.textContent = v; thread.appendChild(b); inp.value=''; thread.scrollTop=thread.scrollHeight;
-          api.Audio.confirm();
+        const thread = body.querySelector('#chatThread');
+        const status = body.querySelector('#chatStatus');
+        const inp = body.querySelector('#chatIn');
+        const sendBtn = body.querySelector('#chatSend');
+        let lastRenderKey = '';
+
+        function renderMessages(items) {
+          const key = JSON.stringify((items || []).map(m => [m.id, m.readAt]));
+          if (key === lastRenderKey) return;
+          lastRenderKey = key;
+          const wasNearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
+          thread.innerHTML = '';
+          if (!items || !items.length) {
+            const empty = el('p', 'muted', 'Сообщений пока нет. Напишите первым.');
+            thread.appendChild(empty);
+            return;
+          }
+          items.forEach(m => {
+            const b = el('div', 'msg-bubble' + (m.mine ? ' me' : ''));
+            b.style.whiteSpace = 'pre-wrap';
+            b.style.wordBreak = 'break-word';
+            b.textContent = String(m.body || '');
+            b.title = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
+            thread.appendChild(b);
+          });
+          if (wasNearBottom) thread.scrollTop = thread.scrollHeight;
         }
-        body.querySelector('#chatSend').onclick = send;
-        inp.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); send(); } });
-        foot.append(el('button','ps-btn primary','Close'));
-        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+
+        async function load(silent) {
+          if (!thread.isConnected) return;
+          try {
+            if (!silent) status.textContent = 'Загрузка...';
+            const items = await global.XMBAccount.chatMessages(f.id, 100);
+            if (!thread.isConnected) return;
+            renderMessages(items);
+            status.textContent = '';
+          } catch (err) {
+            if (!thread.isConnected) return;
+            status.textContent = errorText(err);
+          }
+        }
+
+        async function send() {
+          const v = inp.value.trim();
+          if (!v) return;
+          sendBtn.disabled = true;
+          try {
+            await global.XMBAccount.sendChatMessage(f.id, v);
+            inp.value = '';
+            api.Audio.confirm();
+            await load(true);
+            thread.scrollTop = thread.scrollHeight;
+          } catch (err) {
+            api.Audio.error();
+            status.textContent = errorText(err);
+          } finally {
+            sendBtn.disabled = false;
+            if (thread.isConnected) inp.focus();
+          }
+        }
+
+        sendBtn.onclick = send;
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+        });
+
+        load(false);
+        const timer = setInterval(() => {
+          if (!thread.isConnected) { clearInterval(timer); return; }
+          load(true);
+        }, 4000);
+
+        const close = el('button', 'ps-btn primary', 'Close');
+        close.onclick = () => { clearInterval(timer); api.closeModal(); api.Audio.back(); };
+        foot.append(close);
+        setTimeout(() => { if (inp.isConnected) inp.focus(); }, 50);
       }
     });
   }

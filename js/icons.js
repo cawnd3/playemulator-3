@@ -67,9 +67,11 @@
     <path d="M13 19c10 6 28 6 38 0M13 45c10-6 28-6 38 0" opacity=".7"/>`);
 
   I.psn = wrap(`
-    <text x="6" y="44" font-family="Arial Black,Arial,sans-serif" font-size="36" font-weight="900" fill="${G}" stroke="none">PE</text>
-    <path d="M47 16c7.5 2 12 9.5 12 18 0 9.5-6.5 17-16 18" stroke-width="3.2"/>
-    <path d="M44 25c3.5 1.2 5.5 4.5 5.5 9s-3 7.8-8 9" stroke-width="2.4" opacity=".7"/>`);
+    <rect x="4" y="15" width="39" height="34" rx="8" fill="${GD}"/>
+    <path d="M13 40V24h7a5.5 5.5 0 0 1 0 11H13" stroke-width="2.8"/>
+    <path d="M29 24v16M29 24h10M29 32h7.5M29 40h10" stroke-width="2.8"/>
+    <path d="M48 20c5.5 2.5 8.5 8 8.5 14s-3 11.5-8.5 14" stroke-width="2.8" opacity=".85"/>
+    <path d="M46 28c2.6 1.5 4 4.2 4 7s-1.4 5.5-4 7" stroke-width="2.2" opacity=".6"/>`);
 
   I.friends = wrap(`
     <circle cx="22" cy="22" r="8.5" fill="${GD}"/>

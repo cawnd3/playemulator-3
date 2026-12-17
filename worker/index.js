@@ -365,6 +365,94 @@ async function removeFriend(env, token, body) {
   return { ok: true };
 }
 
+
+/* ---------- chat (friends only) ---------- */
+function sanitizeMessageBody(body) {
+  const text = String(body || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!text) fail('Введите сообщение');
+  if (text.length > 1000) fail('Сообщение слишком длинное (максимум 1000 символов)');
+  return text;
+}
+
+async function ensureFriendPair(env, userId, friendId) {
+  const friend = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(String(friendId || '')).first();
+  if (!friend) fail('Пользователь не найден', 404);
+  if (!(await areFriends(env, userId, friend.id))) fail('Чат доступен только между друзьями', 403);
+  return friend;
+}
+
+async function listThreads(env, token) {
+  const user = await currentUser(env, token);
+  const friends = await listFriends(env, token);
+  const items = [];
+  for (const friend of friends) {
+    const last = await env.DB.prepare(
+      'SELECT id, from_id, to_id, body, created_at FROM messages ' +
+      'WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ' +
+      'ORDER BY created_at DESC LIMIT 1'
+    ).bind(user.id, friend.id, friend.id, user.id).first();
+    const unreadRow = await env.DB.prepare(
+      'SELECT COUNT(*) AS c FROM messages WHERE from_id = ? AND to_id = ? AND read_at IS NULL'
+    ).bind(friend.id, user.id).first();
+    items.push({
+      friend,
+      lastMessage: last ? { id: last.id, fromId: last.from_id, toId: last.to_id, body: last.body, createdAt: last.created_at } : null,
+      unread: Number((unreadRow && unreadRow.c) || 0),
+    });
+  }
+  items.sort((a, b) => {
+    const at = a.lastMessage ? a.lastMessage.createdAt : 0;
+    const bt = b.lastMessage ? b.lastMessage.createdAt : 0;
+    if (bt !== at) return bt - at;
+    return (a.friend.displayName || '').localeCompare(b.friend.displayName || '');
+  });
+  return items;
+}
+
+async function listMessages(env, token, query) {
+  const user = await currentUser(env, token);
+  const friendId = String((query && query.with) || '');
+  await ensureFriendPair(env, user.id, friendId);
+  const limitRaw = Number((query && query.limit) || 100);
+  const limit = Math.max(1, Math.min(200, Number.isFinite(limitRaw) ? limitRaw : 100));
+  const now = Date.now();
+  await env.DB.prepare(
+    'UPDATE messages SET read_at = ? WHERE from_id = ? AND to_id = ? AND read_at IS NULL'
+  ).bind(now, friendId, user.id).run();
+  const rows = await env.DB.prepare(
+    'SELECT id, from_id, to_id, body, created_at, read_at FROM messages ' +
+    'WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ' +
+    'ORDER BY created_at DESC LIMIT ?'
+  ).bind(user.id, friendId, friendId, user.id, limit).all();
+  const items = (rows.results || []).slice().reverse().map(m => ({
+    id: m.id,
+    fromId: m.from_id,
+    toId: m.to_id,
+    body: m.body,
+    createdAt: m.created_at,
+    readAt: m.read_at || null,
+    mine: m.from_id === user.id,
+  }));
+  return items;
+}
+
+async function sendMessage(env, token, body) {
+  const user = await currentUser(env, token);
+  const to = String(body.to || body.friendId || '');
+  const friend = await ensureFriendPair(env, user.id, to);
+  const message = {
+    id: uid('msg'),
+    fromId: user.id,
+    toId: friend.id,
+    body: sanitizeMessageBody(body.body || body.text),
+    createdAt: Date.now(),
+  };
+  await env.DB.prepare(
+    'INSERT INTO messages (id, from_id, to_id, body, created_at, read_at) VALUES (?, ?, ?, ?, ?, NULL)'
+  ).bind(message.id, message.fromId, message.toId, message.body, message.createdAt).run();
+  return { id: message.id, fromId: message.fromId, toId: message.toId, body: message.body, createdAt: message.createdAt, readAt: null, mine: true };
+}
+
 /* ---------- routing ---------- */
 async function handleApi(request, env, url) {
   const method = request.method;
@@ -408,6 +496,12 @@ async function handleApi(request, env, url) {
         return ok(await declineRequest(env, token, body));
       case 'POST /api/friend-remove':
         return ok(await removeFriend(env, token, body));
+      case 'GET /api/chat/threads':
+        return ok(await listThreads(env, token));
+      case 'GET /api/chat/messages':
+        return ok(await listMessages(env, token, { with: url.searchParams.get('with'), limit: url.searchParams.get('limit') }));
+      case 'POST /api/chat/send':
+        return ok(await sendMessage(env, token, body));
       default:
         return json({ ok: false, error: 'Метод не найден' }, 404);
     }
