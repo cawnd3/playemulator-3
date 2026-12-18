@@ -509,6 +509,21 @@ kbd {
   border: 1px solid rgba(255,255,255,0.3);
   border-radius: 2px;
 }
+.verified-check {
+  display: inline-grid;
+  place-items: center;
+  width: calc(16px * var(--ui));
+  height: calc(16px * var(--ui));
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #2d7cff;
+  color: #fff;
+  font-size: calc(11px * var(--ui));
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  text-shadow: none;
+}
 
 /* ---------- Toasts ---------- */
 .toast-stack {

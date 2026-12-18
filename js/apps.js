@@ -17,6 +17,15 @@
     return e;
   }
 
+  function appendVerified(target, user) {
+    if (!target || !user || !user.verified) return;
+    const mark = document.createElement('span');
+    mark.className = 'verified-check';
+    mark.title = 'Verified developer';
+    mark.textContent = '✓';
+    target.appendChild(mark);
+  }
+
   function kv(rows) {
     const dl = el('dl','kv');
     rows.forEach(([k,v]) => {
@@ -686,7 +695,9 @@
               const when = t.lastMessage && t.lastMessage.createdAt ? new Date(t.lastMessage.createdAt).toLocaleString() : '';
               const unread = t.unread ? ' • ' + t.unread + ' new' : '';
               row.innerHTML = `<span class="row-icon">${icon('message')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
-              row.querySelector('.row-title').textContent = f.displayName || 'Friend';
+              const title = row.querySelector('.row-title');
+              title.textContent = f.displayName || 'Friend';
+              appendVerified(title, f);
               row.querySelector('.row-sub').textContent = preview;
               row.querySelector('.row-side').textContent = (when + unread).trim();
               row.onclick = () => { api.Audio.confirm(); openChat(f, api); };
@@ -726,7 +737,9 @@
             const row = el('div', 'list-row');
             row.style.cursor = 'pointer';
             row.innerHTML = `<span class="row-icon">${icon('user')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
-            row.querySelector('.row-title').textContent = f.displayName;
+            const title = row.querySelector('.row-title');
+            title.textContent = f.displayName;
+            appendVerified(title, f);
             row.querySelector('.row-sub').textContent = '@' + (f.username || f.email || 'friend') + ' • нажмите, чтобы открыть чат';
             row.querySelector('.row-side').textContent = f.friendCode;
             row.onclick = () => { api.Audio.confirm(); openChat(f, api); };
@@ -751,7 +764,9 @@
           <div class="msg-thread" id="chatThread"></div>
           <p class="muted" id="chatStatus" style="margin-top:8px"></p>
           <div style="display:flex;gap:8px;margin-top:12px"><input class="ps-input" id="chatIn" placeholder="Type a message..." maxlength="1000"><button class="ps-btn primary" id="chatSend">Send</button></div>`;
-        body.querySelector('.cf-name').textContent = f.displayName || f.name || 'Friend';
+        const cfName = body.querySelector('.cf-name');
+        cfName.textContent = f.displayName || f.name || 'Friend';
+        appendVerified(cfName, f);
         body.querySelector('.cf-status').textContent = '@' + (f.username || f.email || 'friend') + ' • чат только между друзьями';
         body.querySelector('.cf-level').textContent = f.friendCode || '';
         const thread = body.querySelector('#chatThread');
@@ -826,9 +841,25 @@
           load(true);
         }, 4000);
 
+        const callBtn = el('button', 'ps-btn', 'Call');
+        callBtn.onclick = async () => {
+          if (!global.XMBCalls) { status.textContent = 'Звонки недоступны в этой сборке.'; return; }
+          callBtn.disabled = true;
+          status.textContent = 'Соединение...';
+          try {
+            await global.XMBCalls.start(f);
+            status.textContent = '';
+          } catch (err) {
+            status.textContent = errorText(err);
+            api.Audio.error();
+          } finally {
+            callBtn.disabled = false;
+          }
+        };
+
         const close = el('button', 'ps-btn primary', 'Close');
         close.onclick = () => { clearInterval(timer); api.closeModal(); api.Audio.back(); };
-        foot.append(close);
+        foot.append(callBtn, close);
         setTimeout(() => { if (inp.isConnected) inp.focus(); }, 50);
       }
     });
@@ -939,7 +970,9 @@
           <label>Display name<input class="ps-input" id="accName" maxlength="40"></label>
           <label>Server URL<input class="ps-input" id="accServer" maxlength="120"></label>
           <p class="muted" id="accError"></p>`;
-        body.querySelector('.cf-name').textContent = me.displayName;
+        const cfName = body.querySelector('.cf-name');
+        cfName.textContent = me.displayName;
+        appendVerified(cfName, me);
         body.querySelector('.cf-status').textContent = me.email || me.username || 'Official site account';
         body.querySelector('#accName').value = me.displayName;
         body.querySelector('#accServer').value = account.serverUrl;

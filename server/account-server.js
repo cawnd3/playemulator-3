@@ -22,7 +22,7 @@ const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без 0/O/1
 const FRIEND_CODE_LENGTH = 10;
 
 function blank() {
-  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [] };
+  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [], calls: [] };
 }
 
 function load() {
@@ -33,6 +33,7 @@ function load() {
       if (Array.isArray(parsed[key])) db[key] = parsed[key];
     });
     if (!Array.isArray(db.messages)) db.messages = [];
+    if (!Array.isArray(db.calls)) db.calls = [];
     return db;
   } catch (_) {
     return blank();
@@ -128,6 +129,7 @@ function publicUser(user) {
     email: user.email || '',
     displayName: user.displayName || user.username || 'Player',
     friendCode: user.friendCode,
+    verified: !!user.verified,
     createdAt: user.createdAt,
   };
 }
@@ -238,6 +240,96 @@ function areFriends(aId, bId) {
   return db.friends.some(f =>
     (f.userId === aId && f.friendId === bId) || (f.userId === bId && f.friendId === aId)
   );
+}
+
+/* ---------- voice calls (friend-only WebRTC signaling) ---------- */
+function publicCall(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    fromId: row.fromId,
+    toId: row.toId,
+    status: row.status,
+    offer: row.offer || '',
+    answer: row.answer || '',
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function ensureCallPair(user, otherId) {
+  const other = db.users.find(u => u.id === String(otherId || ''));
+  if (!other) fail('Пользователь не найден', 404);
+  if (!areFriends(user.id, other.id)) fail('Звонки доступны только между друзьями', 403);
+  return other;
+}
+
+function startCall(token, body) {
+  const user = auth(token);
+  const to = String(body.to || '');
+  ensureCallPair(user, to);
+  const offer = String(body.offer || '');
+  if (!offer || offer.length > 100000) fail('Неверное описание звонка', 400);
+  const now = Date.now();
+  db.calls.filter(c => c.fromId === user.id && c.toId === to && c.status === 'ringing')
+    .forEach(c => { c.status = 'ended'; c.updatedAt = now; });
+  const call = {
+    id: uid('call'), fromId: user.id, toId: to, status: 'ringing',
+    offer, answer: '', createdAt: now, updatedAt: now,
+  };
+  db.calls.push(call);
+  save();
+  return publicCall(call);
+}
+
+function incomingCalls(token) {
+  const user = auth(token);
+  const cutoff = Date.now() - 60000;
+  return db.calls
+    .filter(c => c.toId === user.id && c.status === 'ringing' && c.updatedAt > cutoff)
+    .slice(-5).reverse().map(c => {
+      const peer = db.users.find(u => u.id === c.fromId);
+      return peer ? { call: publicCall(c), peer: publicUser(peer) } : null;
+    }).filter(Boolean);
+}
+
+function getCall(id) {
+  return db.calls.find(c => c.id === String(id || ''));
+}
+
+function answerCall(token, body) {
+  const user = auth(token);
+  const call = getCall(body.callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.toId !== user.id) fail('Отвечать на звонок может только получатель', 403);
+  ensureCallPair(user, call.fromId);
+  if (call.status !== 'ringing') fail('Звонок уже завершён', 409);
+  const answer = String(body.answer || '');
+  if (!answer || answer.length > 100000) fail('Неверное описание звонка', 400);
+  call.answer = answer;
+  call.status = 'active';
+  call.updatedAt = Date.now();
+  save();
+  return publicCall(call);
+}
+
+function callStatus(token, callId) {
+  const user = auth(token);
+  const call = getCall(callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.fromId !== user.id && call.toId !== user.id) fail('Звонок недоступен', 403);
+  return publicCall(call);
+}
+
+function endCall(token, body) {
+  const user = auth(token);
+  const call = getCall(body.callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.fromId !== user.id && call.toId !== user.id) fail('Звонок недоступен', 403);
+  call.status = body.status === 'declined' && call.toId === user.id ? 'declined' : 'ended';
+  call.updatedAt = Date.now();
+  save();
+  return publicCall(call);
 }
 
 function listFriends(token) {
@@ -410,9 +502,10 @@ const MIME = {
   '.zip': 'application/zip',
 };
 
-function readUpdateManifest() {
+function readUpdateManifest(name) {
   try {
-    const file = path.join(DOWNLOADS_DIR, 'update.json');
+    let file = path.join(DOWNLOADS_DIR, name || 'update.json');
+    if (!fs.existsSync(file)) file = path.join(DOWNLOADS_DIR, 'update.json');
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!raw || !raw.version) throw new Error('invalid manifest');
     return {
@@ -548,7 +641,16 @@ const routes = {
     registrationMode: 'official-site',
     siteUrl: siteUrlFor(req),
   }),
-  'GET /api/update': () => readUpdateManifest(),
+  'GET /api/update': (_body, _url, req) => readUpdateManifest(
+    /PlayEmulator-3-Updater/i.test(String((req && req.headers && req.headers['user-agent']) || ''))
+      ? 'app-update.json'
+      : 'update.json'
+  ),
+  'POST /api/call/start': body => startCall(body.token, body),
+  'GET /api/call/incoming': (_body, url) => incomingCalls(url.searchParams.get('token')),
+  'POST /api/call/answer': body => answerCall(body.token, body),
+  'GET /api/call/status': (_body, url) => callStatus(url.searchParams.get('token'), url.searchParams.get('callId')),
+  'POST /api/call/end': body => endCall(body.token, body),
   'POST /api/site-register': body => registerOnSite(body),
   'POST /api/site-recover': body => recoverKey(body),
   'POST /api/login-key': body => exchangeLoginKey(body),

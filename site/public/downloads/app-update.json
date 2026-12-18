@@ -1,0 +1,10 @@
+{
+  "version": "1.0.8",
+  "published": "2026-12-18",
+  "title": "PlayEmulator 3",
+  "notes": "Подтверждённые аккаунты разработчиков: галочка в профиле, друзьях и чате (первый — PlayEmulator).\nГолосовые звонки друзьям прямо из чата (WebRTC, сигнализация через наш сервер).\nИконка Video Editor: треугольник выровнен по центру.\nДоступно только через автообновление в эмуляторе.",
+  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.8/PlayEmulator-3-Setup-1.0.8.exe",
+  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.8/PlayEmulator-3-Portable-1.0.8.exe",
+  "setupSize": 111563771,
+  "portableSize": 101371545
+}

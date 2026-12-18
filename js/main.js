@@ -17,7 +17,7 @@
 
     const usersItem = find('users', 'user1');
     if (usersItem) {
-      usersItem.label = signed ? user.displayName : 'Not signed in';
+      usersItem.label = signed ? user.displayName + (user.verified ? ' ✓' : '') : 'Not signed in';
       usersItem.sub = signed
         ? (user.email || user.username || 'Official site account') + ' · ' + user.friendCode
         : 'Register on the official site to save your profile';
@@ -84,6 +84,7 @@
     }
 
     if (global.XMBUpdates) global.XMBUpdates.start();
+    if (global.XMBCalls) global.XMBCalls.start();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

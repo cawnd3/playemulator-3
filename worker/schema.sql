@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL,
   friend_code TEXT NOT NULL UNIQUE,
+  verified INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
@@ -51,3 +52,16 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(from_id, to_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_thread_to ON messages(to_id, from_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_to_unread ON messages(to_id, read_at);
+
+CREATE TABLE IF NOT EXISTS calls (
+  id TEXT PRIMARY KEY,
+  from_id TEXT NOT NULL,
+  to_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ringing',
+  offer TEXT NOT NULL DEFAULT '',
+  answer TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_calls_to ON calls(to_id, status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_calls_from ON calls(from_id, status);

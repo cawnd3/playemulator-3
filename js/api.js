@@ -159,6 +159,12 @@
   }
   function sendChatMessage(to, body) { return request('/api/chat/send', { token, to, body }); }
 
+  function callStart(to, offer) { return request('/api/call/start', { token, to, offer }); }
+  function callIncoming() { return request('/api/call/incoming', { token }, 'GET'); }
+  function callAnswer(callId, answer) { return request('/api/call/answer', { token, callId, answer }); }
+  function callStatus(callId) { return request('/api/call/status', { token, callId }, 'GET'); }
+  function callEnd(callId, status) { return request('/api/call/end', { token, callId, status }); }
+
   async function setServer(url) {
     baseUrl = normalize(url || DEFAULT_SERVER);
     writeStored(SERVER_KEY, baseUrl);
@@ -188,6 +194,11 @@
     chatThreads,
     chatMessages,
     sendChatMessage,
+    callStart,
+    callIncoming,
+    callAnswer,
+    callStatus,
+    callEnd,
     setServer,
     onChange(fn) {
       if (typeof fn !== 'function') return () => {};

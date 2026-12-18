@@ -101,7 +101,7 @@
   I.synth = wrap(`<rect x="5" y="21" width="54" height="27" rx="4" fill="${GD}"/><path d="M11 28h7v13h-7zM22 28h7v13h-7zM33 28h7v13h-7zM44 28h7v13h-7z" fill="rgba(10,16,28,.35)" stroke="${G}" stroke-width="1.5"/><path d="M5 21l7-9h7l6 9M27 21l7-9h7l6 9" opacity=".8"/>`);
   I.search = wrap(`<circle cx="27" cy="27" r="16" fill="${GD}"/><path d="M39 39l16 16" stroke-width="3.8"/>`);
   I.disc = wrap(`<circle cx="32" cy="32" r="24" fill="${GD}"/><circle cx="32" cy="32" r="5.5" fill="rgba(10,16,28,.5)"/><path d="M16 19c11 5.5 21 5.5 32 0M16 45c11-5.5 21-5.5 32 0" opacity=".5"/>`);
-  I.videoEditor = wrap(`<rect x="5" y="12" width="54" height="40" rx="4" fill="${GD}"/><path d="M5 24h54"/><path d="M15 18h9M30 18h20"/><path d="M23 35l11 6.5-11 6.5z" fill="${G}" stroke="none"/>`);
+  I.videoEditor = wrap(`<rect x="5" y="12" width="54" height="40" rx="4" fill="${GD}"/><path d="M5 24h54"/><path d="M15 18h9M30 18h20"/><path d="M26.5 31.5l11 6.5-11 6.5z" fill="${G}" stroke="none"/>`);
   I.mediaServer = wrap(`<rect x="8" y="9" width="48" height="15" rx="3" fill="${GD}"/><rect x="8" y="27" width="48" height="15" rx="3" fill="${GD}"/><rect x="8" y="45" width="48" height="10" rx="3" fill="${GD}"/><circle cx="16" cy="16.5" r="2.2" fill="#0b1420" stroke="none"/><circle cx="16" cy="34.5" r="2.2" fill="#0b1420" stroke="none"/><path d="M29 16.5h19M29 34.5h19M29 50h19" opacity=".7"/>`);
   I.gameData = wrap(`<path d="M32 7l21 12v26L32 57 11 45V19z" fill="${GD}"/><path d="M11 19l21 12 21-12M32 31v26"/><path d="M21.5 13l21 12" opacity=".5"/>`);
   I.saveData = wrap(`<rect x="12" y="7" width="40" height="50" rx="4" fill="${GD}"/><path d="M20 18h24M20 26h24M20 34h17"/><circle cx="41" cy="45" r="6.5" fill="rgba(10,16,28,.4)"/><path d="M38 45h6M41 42v6"/>`);

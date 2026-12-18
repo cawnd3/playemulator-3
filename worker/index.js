@@ -4,6 +4,7 @@
    Accounts: D1 (worker/schema.sql)
    ============================================================ */
 import manifest from '../site/public/downloads/update.json';
+import appManifest from '../site/public/downloads/app-update.json';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LOGIN_KEY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -124,6 +125,7 @@ function publicUser(row) {
     email: row.email || '',
     displayName: row.display_name || 'Player',
     friendCode: row.friend_code,
+    verified: !!row.verified,
     createdAt: row.created_at,
   };
 }
@@ -180,6 +182,7 @@ function publicRow(user) {
     email: user.email,
     display_name: user.displayName,
     friend_code: user.friendCode,
+    verified: user.verified ? 1 : 0,
     created_at: user.createdAt,
   };
 }
@@ -384,6 +387,105 @@ async function ensureFriendPair(env, userId, friendId) {
   return friend;
 }
 
+/* ---------- voice calls (friend-only WebRTC signaling) ---------- */
+async function ensureCallPair(env, userId, otherId) {
+  const other = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(String(otherId || '')).first();
+  if (!other) fail('Пользователь не найден', 404);
+  if (!(await areFriends(env, userId, other.id))) fail('Звонки доступны только между друзьями', 403);
+  return other;
+}
+
+function publicCall(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    fromId: row.from_id,
+    toId: row.to_id,
+    status: row.status,
+    offer: row.offer || '',
+    answer: row.answer || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function getCall(env, id) {
+  return env.DB.prepare('SELECT * FROM calls WHERE id = ?').bind(String(id || '')).first();
+}
+
+async function startCall(env, token, body) {
+  const user = await currentUser(env, token);
+  const to = String(body.to || '');
+  await ensureCallPair(env, user.id, to);
+  const offer = String(body.offer || '');
+  if (!offer || offer.length > 100000) fail('Неверное описание звонка', 400);
+  const now = Date.now();
+  await env.DB.prepare(
+    "UPDATE calls SET status = 'ended', updated_at = ? WHERE from_id = ? AND to_id = ? AND status = 'ringing'"
+  ).bind(now, user.id, to).run();
+  const call = {
+    id: uid('call'),
+    from_id: user.id,
+    to_id: to,
+    status: 'ringing',
+    offer,
+    answer: '',
+    created_at: now,
+    updated_at: now,
+  };
+  await env.DB.prepare(
+    'INSERT INTO calls (id, from_id, to_id, status, offer, answer, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(call.id, call.from_id, call.to_id, call.status, call.offer, call.answer, call.created_at, call.updated_at).run();
+  return publicCall(call);
+}
+
+async function incomingCalls(env, token) {
+  const user = await currentUser(env, token);
+  const rows = await env.DB.prepare(
+    "SELECT * FROM calls WHERE to_id = ? AND status = 'ringing' AND updated_at > ? ORDER BY created_at DESC LIMIT 5"
+  ).bind(user.id, Date.now() - 60000).all();
+  const items = [];
+  for (const row of rows.results || []) {
+    const peer = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(row.from_id).first();
+    if (!peer) continue;
+    items.push({ call: publicCall(row), peer: publicUser(peer) });
+  }
+  return items;
+}
+
+async function answerCall(env, token, body) {
+  const user = await currentUser(env, token);
+  const call = await getCall(env, body.callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.to_id !== user.id) fail('Отвечать на звонок может только получатель', 403);
+  await ensureCallPair(env, user.id, call.from_id);
+  if (call.status !== 'ringing') fail('Звонок уже завершён', 409);
+  const answer = String(body.answer || '');
+  if (!answer || answer.length > 100000) fail('Неверное описание звонка', 400);
+  await env.DB.prepare("UPDATE calls SET answer = ?, status = 'active', updated_at = ? WHERE id = ?")
+    .bind(answer, Date.now(), call.id).run();
+  return publicCall(await getCall(env, call.id));
+}
+
+async function callStatus(env, token, callId) {
+  const user = await currentUser(env, token);
+  const call = await getCall(env, callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.from_id !== user.id && call.to_id !== user.id) fail('Звонок недоступен', 403);
+  return publicCall(call);
+}
+
+async function endCall(env, token, body) {
+  const user = await currentUser(env, token);
+  const call = await getCall(env, body.callId);
+  if (!call) fail('Звонок не найден', 404);
+  if (call.from_id !== user.id && call.to_id !== user.id) fail('Звонок недоступен', 403);
+  const status = body.status === 'declined' && call.to_id === user.id ? 'declined' : 'ended';
+  await env.DB.prepare('UPDATE calls SET status = ?, updated_at = ? WHERE id = ?')
+    .bind(status, Date.now(), call.id).run();
+  return publicCall(await getCall(env, call.id));
+}
+
 async function listThreads(env, token) {
   const user = await currentUser(env, token);
   const friends = await listFriends(env, token);
@@ -473,8 +575,13 @@ async function handleApi(request, env, url) {
     switch (method + ' ' + url.pathname) {
       case 'GET /api/config':
         return ok({ registrationMode: 'official-site', siteUrl: url.origin + '/' });
-      case 'GET /api/update':
-        return ok(manifest);
+      case 'GET /api/update': {
+        // The desktop updater identifies itself; the public site uses a normal
+        // browser request. This keeps the website's download button on the
+        // public release while the emulator receives its own update channel.
+        const agent = String(request.headers.get('User-Agent') || '');
+        return ok(/PlayEmulator-3-Updater/i.test(agent) ? appManifest : manifest);
+      }
       case 'POST /api/site-register':
         return ok(await registerOnSite(env, body));
       case 'POST /api/site-recover':
@@ -505,6 +612,16 @@ async function handleApi(request, env, url) {
         return ok(await listMessages(env, token, { with: url.searchParams.get('with'), limit: url.searchParams.get('limit') }));
       case 'POST /api/chat/send':
         return ok(await sendMessage(env, token, body));
+      case 'POST /api/call/start':
+        return ok(await startCall(env, token, body));
+      case 'GET /api/call/incoming':
+        return ok(await incomingCalls(env, token));
+      case 'POST /api/call/answer':
+        return ok(await answerCall(env, token, body));
+      case 'GET /api/call/status':
+        return ok(await callStatus(env, token, url.searchParams.get('callId')));
+      case 'POST /api/call/end':
+        return ok(await endCall(env, token, body));
       default:
         return json({ ok: false, error: 'Метод не найден' }, 404);
     }
