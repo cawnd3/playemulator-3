@@ -1,6 +1,6 @@
 {
   "version": "1.0.7",
-  "published": "2026-05-13",
+  "published": "2026-12-18",
   "title": "PlayEmulator 3",
   "notes": "Чаты между друзьями: список диалогов, история и отправка сообщений (только между подтверждёнными друзьями, для зарегистрированных пользователей).\nИсправлена проверка/установка обновлений на сетях с проблемным IPv6 (workers.dev).\nИсправлен значок PlayEmulator 3 Network (PE) и загрузка официального сайта.",
   "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Setup-1.0.7.exe",
