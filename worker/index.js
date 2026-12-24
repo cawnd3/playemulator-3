@@ -1,5 +1,5 @@
-/* ============================================================
-   PlayEmulator 3 — official site + account API on Cloudflare Workers
+﻿/* ============================================================
+   PlayEmulator 3 вЂ” official site + account API on Cloudflare Workers
    Static site: site/public (assets binding)
    Accounts: D1 (worker/schema.sql)
    ============================================================ */
@@ -10,7 +10,7 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LOGIN_KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const PROOF_ITERATIONS = 100000;
 const PROOF_SALT_PREFIX = 'playemulator-3|';
-const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без 0/O/1/I
+const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Р±РµР· 0/O/1/I
 const FRIEND_CODE_LENGTH = 10;
 
 const CORS_HEADERS = {
@@ -45,7 +45,7 @@ function ok(data) {
 }
 
 function errorResponse(err) {
-  return json({ ok: false, error: (err && err.message) || 'Ошибка сервера' }, (err && err.status) || 500);
+  return json({ ok: false, error: (err && err.message) || 'РћС€РёР±РєР° СЃРµСЂРІРµСЂР°' }, (err && err.status) || 500);
 }
 
 /* ---------- helpers ---------- */
@@ -106,7 +106,7 @@ async function proofFromBody(body, email) {
   const proof = String(body.proof || '').trim();
   if (proof.length >= 20 && proof.length <= 200) return proof;
   const password = String(body.password || '');
-  if (!password) fail('Введите корректный пароль');
+  if (!password) fail('Р’РІРµРґРёС‚Рµ РєРѕСЂСЂРµРєС‚РЅС‹Р№ РїР°СЂРѕР»СЊ');
   const salt = await crypto.subtle.digest('SHA-256', encoder.encode(PROOF_SALT_PREFIX + normalizeEmail(email)));
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
@@ -136,14 +136,14 @@ function uid(prefix) {
 
 /* ---------- auth ---------- */
 async function currentUser(env, token) {
-  if (!token) fail('Необходим вход в аккаунт', 401);
+  if (!token) fail('РќРµРѕР±С…РѕРґРёРј РІС…РѕРґ РІ Р°РєРєР°СѓРЅС‚', 401);
   const hash = await sha256Hex(token);
   const session = await env.DB.prepare('SELECT * FROM sessions WHERE token_hash = ?').bind(hash).first();
   if (!session || Date.now() - Number(session.created_at) > SESSION_TTL_MS) {
-    fail('Сессия не найдена. Войдите снова', 401);
+    fail('РЎРµСЃСЃРёСЏ РЅРµ РЅР°Р№РґРµРЅР°. Р’РѕР№РґРёС‚Рµ СЃРЅРѕРІР°', 401);
   }
   const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.user_id).first();
-  if (!user) fail('Аккаунт не найден', 401);
+  if (!user) fail('РђРєРєР°СѓРЅС‚ РЅРµ РЅР°Р№РґРµРЅ', 401);
   return user;
 }
 
@@ -173,7 +173,7 @@ async function uniqueFriendCode(env) {
     const existing = await env.DB.prepare('SELECT 1 FROM users WHERE friend_code = ?').bind(code).first();
     if (!existing) return code;
   }
-  fail('Не удалось сгенерировать уникальный код друга', 500);
+  fail('РќРµ СѓРґР°Р»РѕСЃСЊ СЃРіРµРЅРµСЂРёСЂРѕРІР°С‚СЊ СѓРЅРёРєР°Р»СЊРЅС‹Р№ РєРѕРґ РґСЂСѓРіР°', 500);
 }
 
 function publicRow(user) {
@@ -192,13 +192,13 @@ async function registerOnSite(env, body) {
   const displayName = String(body.displayName || '').trim().replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ');
   const email = normalizeEmail(body.email);
 
-  if (displayName.length < 2) fail('Имя профиля должно содержать минимум 2 символа');
-  if (displayName.length > 40) fail('Имя профиля слишком длинное');
-  if (!validEmail(email)) fail('Введите корректный email');
+  if (displayName.length < 2) fail('РРјСЏ РїСЂРѕС„РёР»СЏ РґРѕР»Р¶РЅРѕ СЃРѕРґРµСЂР¶Р°С‚СЊ РјРёРЅРёРјСѓРј 2 СЃРёРјРІРѕР»Р°');
+  if (displayName.length > 40) fail('РРјСЏ РїСЂРѕС„РёР»СЏ СЃР»РёС€РєРѕРј РґР»РёРЅРЅРѕРµ');
+  if (!validEmail(email)) fail('Р’РІРµРґРёС‚Рµ РєРѕСЂСЂРµРєС‚РЅС‹Р№ email');
 
   const proof = await proofFromBody(body, email);
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
-  if (existing) fail('Этот email уже зарегистрирован. Восстановите ключ на сайте');
+  if (existing) fail('Р­С‚РѕС‚ email СѓР¶Рµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ. Р’РѕСЃСЃС‚Р°РЅРѕРІРёС‚Рµ РєР»СЋС‡ РЅР° СЃР°Р№С‚Рµ');
 
   const user = {
     id: uid('user'),
@@ -215,7 +215,7 @@ async function registerOnSite(env, body) {
     ).bind(user.id, user.email, user.passwordHash, user.displayName, user.friendCode, user.createdAt).run();
   } catch (err) {
     if (/UNIQUE/i.test(String(err && err.message))) {
-      fail('Этот email уже зарегистрирован. Восстановите ключ на сайте');
+      fail('Р­С‚РѕС‚ email СѓР¶Рµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ. Р’РѕСЃСЃС‚Р°РЅРѕРІРёС‚Рµ РєР»СЋС‡ РЅР° СЃР°Р№С‚Рµ');
     }
     throw err;
   }
@@ -227,25 +227,25 @@ async function registerOnSite(env, body) {
 async function recoverKey(env, body) {
   const email = normalizeEmail(body.email);
   const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
-  if (!user) fail('Неверный email или пароль');
+  if (!user) fail('РќРµРІРµСЂРЅС‹Р№ email РёР»Рё РїР°СЂРѕР»СЊ');
   const proof = await proofFromBody(body, email);
-  if (!safeEqual(await hashProof(proof), user.password_hash)) fail('Неверный email или пароль');
+  if (!safeEqual(await hashProof(proof), user.password_hash)) fail('РќРµРІРµСЂРЅС‹Р№ email РёР»Рё РїР°СЂРѕР»СЊ');
   const loginKey = await createLoginKey(env, user.id, 'recovery');
   return { loginKey, user: publicUser(user) };
 }
 
 async function exchangeLoginKey(env, body) {
   const key = String(body.key || '').trim();
-  if (key.length < 20 || key.length > 200) fail('Ключ сессии неверный. Скопируйте его полностью с сайта');
+  if (key.length < 20 || key.length > 200) fail('РљР»СЋС‡ СЃРµСЃСЃРёРё РЅРµРІРµСЂРЅС‹Р№. РЎРєРѕРїРёСЂСѓР№С‚Рµ РµРіРѕ РїРѕР»РЅРѕСЃС‚СЊСЋ СЃ СЃР°Р№С‚Р°');
   const digest = await sha256Hex(key);
   const entry = await env.DB.prepare('SELECT * FROM login_keys WHERE key_hash = ?').bind(digest).first();
-  if (!entry) fail('Ключ не найден или уже использован. Получите новый на официальном сайте');
+  if (!entry) fail('РљР»СЋС‡ РЅРµ РЅР°Р№РґРµРЅ РёР»Рё СѓР¶Рµ РёСЃРїРѕР»СЊР·РѕРІР°РЅ. РџРѕР»СѓС‡РёС‚Рµ РЅРѕРІС‹Р№ РЅР° РѕС„РёС†РёР°Р»СЊРЅРѕРј СЃР°Р№С‚Рµ');
   if (Date.now() - Number(entry.created_at) > LOGIN_KEY_TTL_MS) {
     await env.DB.prepare('DELETE FROM login_keys WHERE key_hash = ?').bind(digest).run();
-    fail('Ключ истёк. Получите новый на официальном сайте');
+    fail('РљР»СЋС‡ РёСЃС‚С‘Рє. РџРѕР»СѓС‡РёС‚Рµ РЅРѕРІС‹Р№ РЅР° РѕС„РёС†РёР°Р»СЊРЅРѕРј СЃР°Р№С‚Рµ');
   }
   const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(entry.user_id).first();
-  if (!user) fail('Аккаунт не найден');
+  if (!user) fail('РђРєРєР°СѓРЅС‚ РЅРµ РЅР°Р№РґРµРЅ');
   await env.DB.prepare('DELETE FROM login_keys WHERE key_hash = ?').bind(digest).run();
   const token = await createSession(env, user.id);
   return { token, user: publicUser(user) };
@@ -261,8 +261,8 @@ async function logout(env, token) {
 async function updateProfile(env, token, patch) {
   const user = await currentUser(env, token);
   const displayName = String(patch.displayName || '').trim().replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ');
-  if (!displayName) fail('Имя профиля не может быть пустым');
-  if (displayName.length > 40) fail('Имя профиля слишком длинное');
+  if (!displayName) fail('РРјСЏ РїСЂРѕС„РёР»СЏ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј');
+  if (displayName.length > 40) fail('РРјСЏ РїСЂРѕС„РёР»СЏ СЃР»РёС€РєРѕРј РґР»РёРЅРЅРѕРµ');
   await env.DB.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(displayName, user.id).run();
   user.display_name = displayName;
   return publicUser(user);
@@ -287,17 +287,17 @@ async function requestFriend(env, token, body) {
   const user = await currentUser(env, token);
   const code = String(body.code || '').trim().toUpperCase();
   if (code.length !== FRIEND_CODE_LENGTH || !code.split('').every(ch => FRIEND_CODE_ALPHABET.includes(ch))) {
-    fail('Код друга должен содержать 10 символов: A–Z (без 0/O/1/I) и 2–9');
+    fail('РљРѕРґ РґСЂСѓРіР° РґРѕР»Р¶РµРЅ СЃРѕРґРµСЂР¶Р°С‚СЊ 10 СЃРёРјРІРѕР»РѕРІ: AвЂ“Z (Р±РµР· 0/O/1/I) Рё 2вЂ“9');
   }
   const target = await env.DB.prepare('SELECT * FROM users WHERE friend_code = ?').bind(code).first();
-  if (!target) fail('Пользователь с таким кодом не найден');
-  if (target.id === user.id) fail('Нельзя добавить себя в друзья');
-  if (await areFriends(env, user.id, target.id)) fail('Этот пользователь уже у вас в друзьях');
+  if (!target) fail('РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЃ С‚Р°РєРёРј РєРѕРґРѕРј РЅРµ РЅР°Р№РґРµРЅ');
+  if (target.id === user.id) fail('РќРµР»СЊР·СЏ РґРѕР±Р°РІРёС‚СЊ СЃРµР±СЏ РІ РґСЂСѓР·СЊСЏ');
+  if (await areFriends(env, user.id, target.id)) fail('Р­С‚РѕС‚ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓР¶Рµ Сѓ РІР°СЃ РІ РґСЂСѓР·СЊСЏС…');
 
   const pending = await env.DB.prepare(
     "SELECT id FROM friend_requests WHERE status = 'pending' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))"
   ).bind(user.id, target.id, target.id, user.id).first();
-  if (pending) fail('Заявка уже отправлена');
+  if (pending) fail('Р—Р°СЏРІРєР° СѓР¶Рµ РѕС‚РїСЂР°РІР»РµРЅР°');
 
   const id = uid('req');
   await env.DB.prepare("INSERT INTO friend_requests (id, from_id, to_id, status, created_at) VALUES (?, ?, ?, 'pending', ?)")
@@ -331,14 +331,14 @@ async function listRequests(env, token) {
 async function findRequest(env, token, id) {
   const user = await currentUser(env, token);
   const request = await env.DB.prepare("SELECT * FROM friend_requests WHERE id = ? AND status = 'pending'").bind(String(id || '')).first();
-  if (!request) fail('Заявка не найдена');
-  if (request.from_id !== user.id && request.to_id !== user.id) fail('Заявка не принадлежит вам');
+  if (!request) fail('Р—Р°СЏРІРєР° РЅРµ РЅР°Р№РґРµРЅР°');
+  if (request.from_id !== user.id && request.to_id !== user.id) fail('Р—Р°СЏРІРєР° РЅРµ РїСЂРёРЅР°РґР»РµР¶РёС‚ РІР°Рј');
   return { user, request };
 }
 
 async function acceptRequest(env, token, body) {
   const { user, request } = await findRequest(env, token, body.requestId);
-  if (request.to_id !== user.id) fail('Принять заявку может только её получатель');
+  if (request.to_id !== user.id) fail('РџСЂРёРЅСЏС‚СЊ Р·Р°СЏРІРєСѓ РјРѕР¶РµС‚ С‚РѕР»СЊРєРѕ РµС‘ РїРѕР»СѓС‡Р°С‚РµР»СЊ');
 
   const statements = [
     env.DB.prepare("UPDATE friend_requests SET status = 'accepted' WHERE id = ?").bind(request.id),
@@ -367,7 +367,7 @@ async function removeFriend(env, token, body) {
   const result = await env.DB.prepare(
     'DELETE FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)'
   ).bind(user.id, friendId, friendId, user.id).run();
-  if (!result.meta || !result.meta.changes) fail('Друг не найден');
+  if (!result.meta || !result.meta.changes) fail('Р”СЂСѓРі РЅРµ РЅР°Р№РґРµРЅ');
   return { ok: true };
 }
 
@@ -375,23 +375,23 @@ async function removeFriend(env, token, body) {
 /* ---------- chat (friends only) ---------- */
 function sanitizeMessageBody(body) {
   const text = String(body || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
-  if (!text) fail('Введите сообщение');
-  if (text.length > 1000) fail('Сообщение слишком длинное (максимум 1000 символов)');
+  if (!text) fail('Р’РІРµРґРёС‚Рµ СЃРѕРѕР±С‰РµРЅРёРµ');
+  if (text.length > 1000) fail('РЎРѕРѕР±С‰РµРЅРёРµ СЃР»РёС€РєРѕРј РґР»РёРЅРЅРѕРµ (РјР°РєСЃРёРјСѓРј 1000 СЃРёРјРІРѕР»РѕРІ)');
   return text;
 }
 
 async function ensureFriendPair(env, userId, friendId) {
   const friend = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(String(friendId || '')).first();
-  if (!friend) fail('Пользователь не найден', 404);
-  if (!(await areFriends(env, userId, friend.id))) fail('Чат доступен только между друзьями', 403);
+  if (!friend) fail('РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ', 404);
+  if (!(await areFriends(env, userId, friend.id))) fail('Р§Р°С‚ РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РјРµР¶РґСѓ РґСЂСѓР·СЊСЏРјРё', 403);
   return friend;
 }
 
 /* ---------- voice calls (friend-only WebRTC signaling) ---------- */
 async function ensureCallPair(env, userId, otherId) {
   const other = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(String(otherId || '')).first();
-  if (!other) fail('Пользователь не найден', 404);
-  if (!(await areFriends(env, userId, other.id))) fail('Звонки доступны только между друзьями', 403);
+  if (!other) fail('РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ', 404);
+  if (!(await areFriends(env, userId, other.id))) fail('Р—РІРѕРЅРєРё РґРѕСЃС‚СѓРїРЅС‹ С‚РѕР»СЊРєРѕ РјРµР¶РґСѓ РґСЂСѓР·СЊСЏРјРё', 403);
   return other;
 }
 
@@ -418,7 +418,7 @@ async function startCall(env, token, body) {
   const to = String(body.to || '');
   await ensureCallPair(env, user.id, to);
   const offer = String(body.offer || '');
-  if (!offer || offer.length > 100000) fail('Неверное описание звонка', 400);
+  if (!offer || offer.length > 100000) fail('РќРµРІРµСЂРЅРѕРµ РѕРїРёСЃР°РЅРёРµ Р·РІРѕРЅРєР°', 400);
   const now = Date.now();
   await env.DB.prepare(
     "UPDATE calls SET status = 'ended', updated_at = ? WHERE from_id = ? AND to_id = ? AND status = 'ringing'"
@@ -456,12 +456,12 @@ async function incomingCalls(env, token) {
 async function answerCall(env, token, body) {
   const user = await currentUser(env, token);
   const call = await getCall(env, body.callId);
-  if (!call) fail('Звонок не найден', 404);
-  if (call.to_id !== user.id) fail('Отвечать на звонок может только получатель', 403);
+  if (!call) fail('Р—РІРѕРЅРѕРє РЅРµ РЅР°Р№РґРµРЅ', 404);
+  if (call.to_id !== user.id) fail('РћС‚РІРµС‡Р°С‚СЊ РЅР° Р·РІРѕРЅРѕРє РјРѕР¶РµС‚ С‚РѕР»СЊРєРѕ РїРѕР»СѓС‡Р°С‚РµР»СЊ', 403);
   await ensureCallPair(env, user.id, call.from_id);
-  if (call.status !== 'ringing') fail('Звонок уже завершён', 409);
+  if (call.status !== 'ringing') fail('Р—РІРѕРЅРѕРє СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ', 409);
   const answer = String(body.answer || '');
-  if (!answer || answer.length > 100000) fail('Неверное описание звонка', 400);
+  if (!answer || answer.length > 100000) fail('РќРµРІРµСЂРЅРѕРµ РѕРїРёСЃР°РЅРёРµ Р·РІРѕРЅРєР°', 400);
   await env.DB.prepare("UPDATE calls SET answer = ?, status = 'active', updated_at = ? WHERE id = ?")
     .bind(answer, Date.now(), call.id).run();
   return publicCall(await getCall(env, call.id));
@@ -470,16 +470,16 @@ async function answerCall(env, token, body) {
 async function callStatus(env, token, callId) {
   const user = await currentUser(env, token);
   const call = await getCall(env, callId);
-  if (!call) fail('Звонок не найден', 404);
-  if (call.from_id !== user.id && call.to_id !== user.id) fail('Звонок недоступен', 403);
+  if (!call) fail('Р—РІРѕРЅРѕРє РЅРµ РЅР°Р№РґРµРЅ', 404);
+  if (call.from_id !== user.id && call.to_id !== user.id) fail('Р—РІРѕРЅРѕРє РЅРµРґРѕСЃС‚СѓРїРµРЅ', 403);
   return publicCall(call);
 }
 
 async function endCall(env, token, body) {
   const user = await currentUser(env, token);
   const call = await getCall(env, body.callId);
-  if (!call) fail('Звонок не найден', 404);
-  if (call.from_id !== user.id && call.to_id !== user.id) fail('Звонок недоступен', 403);
+  if (!call) fail('Р—РІРѕРЅРѕРє РЅРµ РЅР°Р№РґРµРЅ', 404);
+  if (call.from_id !== user.id && call.to_id !== user.id) fail('Р—РІРѕРЅРѕРє РЅРµРґРѕСЃС‚СѓРїРµРЅ', 403);
   const status = body.status === 'declined' && call.to_id === user.id ? 'declined' : 'ended';
   await env.DB.prepare('UPDATE calls SET status = ?, updated_at = ? WHERE id = ?')
     .bind(status, Date.now(), call.id).run();
@@ -623,7 +623,7 @@ async function handleApi(request, env, url) {
       case 'POST /api/call/end':
         return ok(await endCall(env, token, body));
       default:
-        return json({ ok: false, error: 'Метод не найден' }, 404);
+        return json({ ok: false, error: 'РњРµС‚РѕРґ РЅРµ РЅР°Р№РґРµРЅ' }, 404);
     }
   } catch (err) {
     return errorResponse(err);
@@ -650,3 +650,6 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// 1.0.9 update channel
+

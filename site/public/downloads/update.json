@@ -1,10 +1,10 @@
 {
-  "version": "1.0.7",
-  "published": "2026-12-18",
+  "version": "1.0.9",
+  "published": "2026-12-24",
   "title": "PlayEmulator 3",
-  "notes": "Чаты между друзьями: список диалогов, история и отправка сообщений (только между подтверждёнными друзьями, для зарегистрированных пользователей).\nИсправлена проверка/установка обновлений на сетях с проблемным IPv6 (workers.dev).\nИсправлен значок PlayEmulator 3 Network (PE) и загрузка официального сайта.",
-  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Setup-1.0.7.exe",
-  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Portable-1.0.7.exe",
-  "setupSize": 111560715,
-  "portableSize": 101370880
+  "notes": "Загрузка стала ближе к PS3: многослойная шёлковая лента, синее свечение за логотипом, световой блик, полоса прогресса и виньетка.\nТри новогодних фона 2027 с надписью «С НАСТУПАЮЩИМ 2027 ГОДОМ!»: «Золотой фейерверк», «Морозное сияние» и «Красное золото» — выбираются в Настройках.\nСвой задний фон: выберите любое изображение в Настройках — эффекты волны, свечения, блёсток и снега остаются поверх него.",
+  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.9/PlayEmulator-3-Setup-1.0.9.exe",
+  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.9/PlayEmulator-3-Portable-1.0.9.exe",
+  "setupSize": 111573334,
+  "portableSize": 101382694
 }
