@@ -79,12 +79,13 @@
   }
 
   async function chooseCustomBackground(api) {
+    const I = window.XMBI18n || { t: (x)=>x };
     const B = global.XMBBridge;
     if (!B || typeof B.pickCustomBackground !== 'function') return false;
     const res = await B.pickCustomBackground();
     if (res && res.canceled) return false;
     if (!res || res.error || !res.dataUrl) {
-      api.showToast('Custom Background', (res && res.error) || 'Could not load the selected image.', 'settings');
+      api.showToast(I.t('Custom Background'), (res && res.error) || I.t('Could not load the selected image.'), 'settings');
       return false;
     }
     api.setCustomBackground(res.dataUrl, true);
@@ -123,24 +124,25 @@
         const tl = body.querySelector('#themeList');
         const bgl = body.querySelector('#bgList');
         const bgHint = body.querySelector('#bgHint');
-        const hasCustom = () => !!(global.XMBBridge && global.XMBBridge.getCustomBackground && global.XMBBridge.getCustomBackground());
+        const customUrl = () => (global.XMBBridge && global.XMBBridge.getCustomBackground)
+          ? (global.XMBBridge.getCustomBackground() || '') : (api.state.customBackgroundUrl || '');
         function selectThemeRow(id) {
           body.querySelectorAll('#themeList .option-row, #bgList .option-row').forEach(r => r.classList.remove('selected'));
           const row = tl.querySelector(`.option-row[data-theme-id="${id}"]`);
           if (row) row.classList.add('selected');
         }
         function renderBg() {
-          const loaded = hasCustom();
+          const url = customUrl();
           bgl.innerHTML = '';
           const pick = el('div','option-row'+(api.state.settings.theme==='custom'?' selected':''),
             `<span class="opt-label"></span><span class="tick">✓</span>`);
-          pick.querySelector('.opt-label').textContent = I.t(loaded ? 'Custom image loaded' : 'Choose image…');
+          pick.querySelector('.opt-label').textContent = I.t(url ? 'Custom image loaded' : 'Choose image…');
           pick.addEventListener('click', async () => {
             const ok = await chooseCustomBackground(api);
             if (ok) { api.Audio.confirm(); selectThemeRow('custom'); renderBg(); }
           });
           bgl.appendChild(pick);
-          if (loaded) {
+          if (url) {
             const rem = el('div','option-row', `<span class="opt-label"></span>`);
             rem.querySelector('.opt-label').textContent = I.t('Remove custom background');
             rem.addEventListener('click', async () => {
@@ -154,7 +156,15 @@
             });
             bgl.appendChild(rem);
           }
+          bgHint.innerHTML = '';
           bgHint.textContent = I.t('Wave, glow and sparkles stay on top of your image.');
+          if (url) {
+            const img = document.createElement('img');
+            img.className = 'bg-preview';
+            img.src = url;
+            img.alt = I.t('Custom background');
+            bgHint.appendChild(img);
+          }
         }
         D.themes.forEach(t => {
           const row = el('div','option-row'+(s.theme===t.id?' selected':''),`
@@ -163,11 +173,11 @@
           row.dataset.themeId = t.id;
           row.querySelector('.opt-label').textContent = I.t(t.label) || t.label;
           row.addEventListener('click', async () => {
-            if (t.custom && !hasCustom()) {
+            if (t.custom && !customUrl()) {
               const ok = await chooseCustomBackground(api);
               if (!ok) return;
             } else if (t.custom) {
-              api.setCustomBackground(hasCustom(), true);
+              api.setCustomBackground(customUrl(), true);
             } else {
               api.setSetting('theme', t.id);
             }

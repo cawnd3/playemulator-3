@@ -672,25 +672,39 @@ ipcMain.handle('xmb:launch-local-game', async (_event, id) => {
 
 /* ---------- Custom background ---------- */
 const backgroundDir = path.join(userData, 'backgrounds');
-const backgroundExts = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif'];
+const backgroundTypes = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+};
+
+function detectImageType(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return '.png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
+  if (buf.toString('ascii', 0, 6) === 'GIF87a' || buf.toString('ascii', 0, 6) === 'GIF89a') return '.gif';
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  if (buf[0] === 0x42 && buf[1] === 0x4d) return '.bmp';
+  if (buf.toString('ascii', 4, 8) === 'ftyp' && /avif|avis/.test(buf.toString('ascii', 8, 16))) return '.avif';
+  return null;
+}
 
 function clearBackgroundFiles() {
-  backgroundExts.forEach((e) => {
+  Object.keys(backgroundTypes).forEach((e) => {
     const p = path.join(backgroundDir, 'custom' + e);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   });
 }
 
 function backgroundDataUrl() {
-  for (const ext of backgroundExts) {
+  for (const ext of Object.keys(backgroundTypes)) {
     const file = path.join(backgroundDir, 'custom' + ext);
     if (!fs.existsSync(file)) continue;
     try {
-      const mime = {
-        '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-        '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif',
-      }[ext] || 'image/jpeg';
-      return `data:${mime};base64,` + fs.readFileSync(file).toString('base64');
+      return `data:${backgroundTypes[ext]};base64,` + fs.readFileSync(file).toString('base64');
     } catch (_) { return ''; }
   }
   return '';
@@ -707,15 +721,17 @@ ipcMain.handle('xmb:pick-background', async () => {
   });
   if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
   const src = result.filePaths[0];
-  const ext = path.extname(src).toLowerCase();
-  if (!backgroundExts.includes(ext)) return { ok: false, error: 'Unsupported image format' };
   try {
     const stat = fs.statSync(src);
+    if (!stat.size) return { ok: false, error: 'Image file is empty' };
     if (stat.size > 20 * 1024 * 1024) return { ok: false, error: 'Image is too large (max 20 MB)' };
+    const buf = fs.readFileSync(src);
+    const ext = detectImageType(buf);
+    if (!ext) return { ok: false, error: 'Unsupported image format' };
     fs.mkdirSync(backgroundDir, { recursive: true });
     clearBackgroundFiles();
-    fs.copyFileSync(src, path.join(backgroundDir, 'custom' + ext));
-    return { ok: true, dataUrl: backgroundDataUrl() };
+    fs.writeFileSync(path.join(backgroundDir, 'custom' + ext), buf);
+    return { ok: true, dataUrl: `data:${backgroundTypes[ext]};base64,` + buf.toString('base64') };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }

@@ -324,6 +324,22 @@ void main(){
     if (bright != null) this.bright = bright;
     if (sparkles != null) this.sparkles = sparkles ? 1 : 0;
   };
+  function fitForTexture(source, maxSide) {
+    const iw = source.naturalWidth || source.width;
+    const ih = source.naturalHeight || source.height;
+    if (!iw || !ih) return null;
+    if (iw <= maxSide && ih <= maxSide) return source;
+    const scale = maxSide / Math.max(iw, ih);
+    const w = Math.max(1, Math.round(iw * scale));
+    const h = Math.max(1, Math.round(ih * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return source;
+    ctx.drawImage(source, 0, 0, w, h);
+    return c;
+  }
+
   Shader.prototype.setBackground = function (src, opts) {
     const festive = !!(opts && opts.festive);
     this.festive = festive ? 1 : 0;
@@ -332,7 +348,8 @@ void main(){
     this.bgKey = key;
     const token = ++this.bgToken;
     if (!src) {
-      this.hasBg = false; this.bgImage = null; this.bgTexture = null;
+      // Keep the WebGL texture object alive so later backgrounds can reuse it.
+      this.hasBg = false; this.bgImage = null;
       return;
     }
     const img = new Image();
@@ -345,14 +362,18 @@ void main(){
       this.hasBg = true;
       if (this.gl && this.bgTexture) {
         const gl = this.gl;
+        const maxTex = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048);
+        const upload = fitForTexture(img, maxTex);
+        if (!upload) return;
         gl.bindTexture(gl.TEXTURE_2D, this.bgTexture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         try {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, upload);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          if (gl.getError && gl.getError() !== gl.NO_ERROR) this.hasBg = false;
         } catch (e) {
           console.warn('XMB background texture', e);
           this.hasBg = false;

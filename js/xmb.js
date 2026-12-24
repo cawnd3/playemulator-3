@@ -398,6 +398,11 @@
   }
   function requestGameGate(i) {
     if (D.categories[i] && D.categories[i].id === 'game' && !state.gameGateAccepted) {
+      if (global.XMBGate && typeof global.XMBGate.isDismissed === 'function' && global.XMBGate.isDismissed()) {
+        state.gameGateAccepted = true;
+        switchCategory(i);
+        return;
+      }
       if (global.XMBGate && typeof global.XMBGate.show === 'function') {
         global.XMBGate.show(() => {
           state.gameGateAccepted = true;
@@ -584,7 +589,7 @@
     state.bootPhase = 'coldboot';
     dom.boot.dataset.phase = 'coldboot';
     playBootSound();
-    setTimeout(() => { if (state.bootPhase === 'coldboot') finishBoot(); }, 5600);
+    setTimeout(() => { if (state.bootPhase === 'coldboot') finishBoot(); }, 6200);
   }
   function finishBoot() {
     if (state.booted) return;
@@ -667,8 +672,8 @@
     setSetting: (k,v) => { state.settings[k]=v; if(k==='keyTone') Audio.setKeyTone(v); applyTheme(); renderStatus(); },
     setCustomBackground: (dataUrl, selectTheme) => {
       state.customBackgroundUrl = typeof dataUrl === 'string' ? dataUrl : '';
-      if (selectTheme) state.settings.theme = 'custom';
-      applyTheme();
+      if (selectTheme) api.setSetting('theme', 'custom');
+      else applyTheme();
     },
   };
 

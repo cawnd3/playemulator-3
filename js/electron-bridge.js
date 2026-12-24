@@ -310,11 +310,29 @@
   }
 
   /* ---------- Custom background ---------- */
+  function compressDataUrl(src, cb) {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1920;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        c.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        cb(c.toDataURL('image/jpeg', 0.86));
+      } catch (_) { cb(src); }
+    };
+    img.onerror = () => cb('');
+    img.src = src;
+  }
+
   async function pickCustomBackground() {
     if (bridge && typeof bridge.pickBackground === 'function') {
       try {
         const res = await bridge.pickBackground();
         if (!res || !res.ok) return { canceled: !(res && res.error), error: res && res.error };
+        if (!res.dataUrl) return { error: 'Unable to read image' };
         return { dataUrl: res.dataUrl };
       } catch (err) {
         return { error: String(err && err.message || err) };
@@ -328,7 +346,9 @@
         const f = input.files && input.files[0];
         if (!f) return resolve({ canceled: true });
         const reader = new FileReader();
-        reader.onload = () => resolve({ dataUrl: String(reader.result || '') });
+        reader.onload = () => compressDataUrl(String(reader.result || ''), (dataUrl) => {
+          resolve(dataUrl ? { dataUrl } : { error: 'Unable to read image' });
+        });
         reader.onerror = () => resolve({ error: 'Unable to read image' });
         reader.readAsDataURL(f);
       };
@@ -337,7 +357,7 @@
   }
 
   function saveCustomBackground(dataUrl) {
-    if (bridge) return;
+    if (bridge) return; // Native mode persists the file in userData/backgrounds.
     try {
       if (dataUrl) global.localStorage.setItem(CUSTOM_BG_KEY, dataUrl);
       else global.localStorage.removeItem(CUSTOM_BG_KEY);
@@ -355,11 +375,12 @@
     let dataUrl = '';
     if (bridge && typeof bridge.getBackground === 'function') {
       try { const res = await bridge.getBackground(); dataUrl = (res && res.dataUrl) || ''; } catch (_) {}
-    } else {
+    }
+    if (!dataUrl) {
       try { dataUrl = global.localStorage.getItem(CUSTOM_BG_KEY) || ''; } catch (_) {}
     }
     if (global.XMB && typeof global.XMB.setCustomBackground === 'function') {
-      if (dataUrl) global.XMB.setCustomBackground(dataUrl, false);
+      if (dataUrl) global.XMB.setCustomBackground(dataUrl, global.XMB.getState().settings.theme === 'custom');
       else if (global.XMB.getState().settings.theme === 'custom') {
         global.XMB.setSetting('theme', 'original');
       }
