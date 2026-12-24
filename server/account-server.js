@@ -20,6 +20,8 @@ const SITE_DOWNLOADS_DIR = process.env.PE3_SITE_DOWNLOADS_DIR || path.join(__dir
 
 const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без 0/O/1/I
 const FRIEND_CODE_LENGTH = 10;
+const LOGIN_KEY_TTL_MS = 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function blank() {
   return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [], calls: [] };
@@ -137,7 +139,9 @@ function publicUser(user) {
 function auth(token) {
   if (!token) fail('Необходим вход в аккаунт', 401);
   const session = db.sessions.find(s => s.token === token);
-  if (!session) fail('Сессия не найдена. Войдите снова', 401);
+  if (!session || Date.now() - Number(session.createdAt) > SESSION_TTL_MS) {
+    fail('Сессия не найдена. Войдите снова', 401);
+  }
   const user = db.users.find(u => u.id === session.userId);
   if (!user) fail('Аккаунт не найден', 401);
   return user;
@@ -163,7 +167,7 @@ function createLoginKey(user, label) {
 
 /* ---------- Регистрация и ключ сессии только через сайт ---------- */
 function registerOnSite(body) {
-  const displayName = String(body.displayName || '').trim();
+  const displayName = String(body.displayName || '').trim().replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ');
   const email = normalizeEmail(body.email);
   const password = String(body.password || '');
   const proof = String(body.proof || '').trim();
@@ -202,10 +206,15 @@ function recoverKey(body) {
 
 function exchangeLoginKey(body) {
   const key = String(body.key || '').trim();
-  if (key.length < 20) fail('Ключ сессии неверный. Скопируйте его полностью с сайта');
+  if (key.length < 20 || key.length > 200) fail('Ключ сессии неверный. Скопируйте его полностью с сайта');
   const digest = hashKey(key);
   const entry = db.loginKeys.find(item => item.hash === digest);
   if (!entry) fail('Ключ не найден или уже использован. Получите новый на официальном сайте');
+  if (Date.now() - Number(entry.createdAt) > LOGIN_KEY_TTL_MS) {
+    db.loginKeys = db.loginKeys.filter(item => item.id !== entry.id);
+    save();
+    fail('Ключ истёк. Получите новый на официальном сайте');
+  }
 
   const user = db.users.find(u => u.id === entry.userId);
   if (!user) fail('Аккаунт не найден');

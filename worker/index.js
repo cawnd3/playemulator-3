@@ -189,7 +189,7 @@ function publicRow(user) {
 
 /* ---------- site registration ---------- */
 async function registerOnSite(env, body) {
-  const displayName = String(body.displayName || '').trim();
+  const displayName = String(body.displayName || '').trim().replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ');
   const email = normalizeEmail(body.email);
 
   if (displayName.length < 2) fail('Имя профиля должно содержать минимум 2 символа');
@@ -236,7 +236,7 @@ async function recoverKey(env, body) {
 
 async function exchangeLoginKey(env, body) {
   const key = String(body.key || '').trim();
-  if (key.length < 20) fail('Ключ сессии неверный. Скопируйте его полностью с сайта');
+  if (key.length < 20 || key.length > 200) fail('Ключ сессии неверный. Скопируйте его полностью с сайта');
   const digest = await sha256Hex(key);
   const entry = await env.DB.prepare('SELECT * FROM login_keys WHERE key_hash = ?').bind(digest).first();
   if (!entry) fail('Ключ не найден или уже использован. Получите новый на официальном сайте');
@@ -260,7 +260,7 @@ async function logout(env, token) {
 
 async function updateProfile(env, token, patch) {
   const user = await currentUser(env, token);
-  const displayName = String(patch.displayName || '').trim();
+  const displayName = String(patch.displayName || '').trim().replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ');
   if (!displayName) fail('Имя профиля не может быть пустым');
   if (displayName.length > 40) fail('Имя профиля слишком длинное');
   await env.DB.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(displayName, user.id).run();

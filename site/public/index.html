@@ -7,7 +7,7 @@
   <meta name="description" content="Официальный сайт PlayEmulator 3. Скачивание установщика для Windows, регистрация аккаунта и получение ключа сессии для входа в приложение.">
   <title>PlayEmulator 3 — официальный сайт</title>
   <link rel="icon" type="image/png" href="assets/logo.png?v=1.0.7">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <header class="site-header">
@@ -39,6 +39,11 @@
               Скачать установщик
             </a>
             <a class="btn btn-secondary" href="#account">Создать аккаунт</a>
+          </div>
+          <div class="trust-pills" aria-label="Преимущества">
+            <span>Без Telegram-входа</span>
+            <span>Одноразовый ключ</span>
+            <span>Только Steam и ваши игры</span>
           </div>
           <dl class="hero-specs">
             <div><dt>Платформа</dt><dd>Windows x64</dd></div>
@@ -115,6 +120,9 @@
                 <a class="btn btn-primary" id="downloadButton" href="https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Setup-1.0.7.exe" download>
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
                   Скачать Setup
+                </a>
+                <a class="btn btn-secondary hidden" id="portableButton" href="https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Portable-1.0.7.exe" download>
+                  Portable <span class="btn-hint" id="portableSize">.exe</span>
                 </a>
                 <span class="download-hint">Бесплатная установка · без сторонних загрузчиков</span>
               </div>
@@ -196,7 +204,19 @@
             </label>
             <label class="field">
               <span>Пароль</span>
-              <input id="regPassword" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Минимум 8 символов" required>
+              <span class="field-row">
+                <input id="regPassword" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Минимум 8 символов" required>
+                <button class="field-toggle" type="button" id="toggleRegPassword" aria-label="Показать пароль">Показать</button>
+              </span>
+              <span class="strength" aria-hidden="true"><i id="strengthBar" data-score="0"></i></span>
+              <span class="strength-label" id="strengthLabel">Минимум 8 символов</span>
+            </label>
+            <label class="field">
+              <span>Повторите пароль</span>
+              <span class="field-row">
+                <input id="regPasswordConfirm" name="passwordConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="Ещё раз тот же пароль" required>
+                <button class="field-toggle" type="button" id="toggleRegConfirm" aria-label="Показать пароль">Показать</button>
+              </span>
             </label>
             <button class="btn btn-primary btn-full" type="submit" id="registerSubmit">Создать аккаунт и получить ключ</button>
             <p class="form-error" id="registerError" role="alert"></p>
@@ -213,7 +233,10 @@
             </label>
             <label class="field">
               <span>Пароль</span>
-              <input id="recPassword" name="password" type="password" minlength="8" autocomplete="current-password" placeholder="Ваш пароль" required>
+              <span class="field-row">
+                <input id="recPassword" name="password" type="password" minlength="8" autocomplete="current-password" placeholder="Ваш пароль" required>
+                <button class="field-toggle" type="button" id="toggleRecPassword" aria-label="Показать пароль">Показать</button>
+              </span>
             </label>
             <button class="btn btn-primary btn-full" type="submit" id="recoverSubmit">Получить новый ключ</button>
             <p class="form-error" id="recoverError" role="alert"></p>
@@ -237,6 +260,7 @@
               <button class="btn btn-primary" type="button" id="copyKey">Скопировать ключ</button>
               <button class="btn btn-secondary" type="button" id="newKey">Получить другой ключ</button>
             </div>
+            <p class="key-expiry" id="keyExpiry" aria-live="polite"></p>
             <p class="key-warning">Ключ одноразовый. После успешного входа в приложение он перестанет работать.</p>
           </div>
         </div>
@@ -307,6 +331,6 @@
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
