@@ -110,7 +110,11 @@
     { id: 'oct', label: 'October · Autumn Amber', month: 10, top: '#d8923f', bottom: '#1b1005', wave1: '#ffdca8', wave2: '#e39e48', wave3: '#fff1db' },
     { id: 'nov', label: 'November · Slate Brown', month: 11, top: '#7c6b5d', bottom: '#110e0b', wave1: '#dccdbd', wave2: '#8e7968', wave3: '#f2e8dc' },
     { id: 'dec', label: 'December · Crimson Red', month: 12, top: '#c33a46', bottom: '#1d0509', wave1: '#ffbcc3', wave2: '#dc4653', wave3: '#ffe4e7' },
-    { id: 'black', label: 'Classic Black', month: null, top: '#2a3340', bottom: '#000000', wave1: '#dce8f5', wave2: '#93a8bf', wave3: '#ffffff' }
+    { id: 'black', label: 'Classic Black', month: null, top: '#2a3340', bottom: '#000000', wave1: '#dce8f5', wave2: '#93a8bf', wave3: '#ffffff' },
+    { id: 'ny2027-gold', label: 'New Year 2027 · Golden Fireworks', month: null, top: '#213a73', bottom: '#040815', wave1: '#ffe9a8', wave2: '#e3b24c', wave3: '#fff6d6', caption: 'С НАСТУПАЮЩИМ 2027 ГОДОМ!', festive: true },
+    { id: 'ny2027-frost', label: 'New Year 2027 · Frost Aurora', month: null, top: '#15556b', bottom: '#03121b', wave1: '#dbfbff', wave2: '#69d5e8', wave3: '#f2ffff', caption: 'С НАСТУПАЮЩИМ 2027 ГОДОМ!', festive: true },
+    { id: 'ny2027-crimson', label: 'New Year 2027 · Crimson Gold', month: null, top: '#8a1830', bottom: '#190408', wave1: '#ffd68c', wave2: '#d94057', wave3: '#fff0c9', caption: 'С НАСТУПАЮЩИМ 2027 ГОДОМ!', festive: true },
+    { id: 'custom', label: 'Custom Background', month: null, top: '#0a2a6c', bottom: '#020817', wave1: '#cfe6ff', wave2: '#7fb1ff', wave3: '#eff7ff', custom: true }
   ];
 
   // Вымышленные игры и демо удалены. Список игр формируется из Steam и локальных файлов.

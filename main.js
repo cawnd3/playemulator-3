@@ -670,6 +670,68 @@ ipcMain.handle('xmb:launch-local-game', async (_event, id) => {
   return { ok: !error, error: error || null };
 });
 
+/* ---------- Custom background ---------- */
+const backgroundDir = path.join(userData, 'backgrounds');
+const backgroundExts = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif'];
+
+function clearBackgroundFiles() {
+  backgroundExts.forEach((e) => {
+    const p = path.join(backgroundDir, 'custom' + e);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  });
+}
+
+function backgroundDataUrl() {
+  for (const ext of backgroundExts) {
+    const file = path.join(backgroundDir, 'custom' + ext);
+    if (!fs.existsSync(file)) continue;
+    try {
+      const mime = {
+        '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif',
+      }[ext] || 'image/jpeg';
+      return `data:${mime};base64,` + fs.readFileSync(file).toString('base64');
+    } catch (_) { return ''; }
+  }
+  return '';
+}
+
+ipcMain.handle('xmb:pick-background', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose custom background',
+    filters: [
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+    properties: ['openFile'],
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  const src = result.filePaths[0];
+  const ext = path.extname(src).toLowerCase();
+  if (!backgroundExts.includes(ext)) return { ok: false, error: 'Unsupported image format' };
+  try {
+    const stat = fs.statSync(src);
+    if (stat.size > 20 * 1024 * 1024) return { ok: false, error: 'Image is too large (max 20 MB)' };
+    fs.mkdirSync(backgroundDir, { recursive: true });
+    clearBackgroundFiles();
+    fs.copyFileSync(src, path.join(backgroundDir, 'custom' + ext));
+    return { ok: true, dataUrl: backgroundDataUrl() };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+ipcMain.handle('xmb:get-background', async () => ({ ok: true, dataUrl: backgroundDataUrl() }));
+
+ipcMain.handle('xmb:clear-background', async () => {
+  try {
+    clearBackgroundFiles();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
 /* ---------- App lifecycle ---------- */
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();

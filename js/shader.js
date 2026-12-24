@@ -27,6 +27,10 @@ uniform vec3  u_bgBottom;
 uniform vec3  u_wave1;
 uniform vec3  u_wave2;
 uniform vec3  u_wave3;
+uniform sampler2D u_bgTex;
+uniform float u_hasBg;
+uniform float u_bgAspect;
+uniform float u_festive;
 varying vec2 v_uv;
 
 float hash(vec2 p){
@@ -107,6 +111,18 @@ void main(){
   // atmospheric depth
   bg += vec3(0.01, 0.02, 0.05) * (1.0 - uv.y) * b;
 
+  // Wallpaper layer (New Year artwork or user's custom image) beneath the PS3 effects
+  if (u_hasBg > 0.5) {
+    float sa = u_res.x / u_res.y;
+    vec2 buv = uv;
+    if (sa > u_bgAspect) buv.y = (uv.y - 0.5) * (u_bgAspect / sa) + 0.5;
+    else buv.x = (uv.x - 0.5) * (sa / u_bgAspect) + 0.5;
+    vec3 img = texture2D(u_bgTex, clamp(buv, 0.002, 0.998)).rgb;
+    vec3 tinted = img * mix(0.30, 1.0, b) + top * rb * 0.05 * b;
+    bg = mix(bg, tinted, 0.94);
+    bg *= mix(0.65, 1.0, vig);
+  }
+
   // Film grain dithering to prevent banding
   float grain = (hash(gl_FragCoord.xy + fract(u_time) * 91.7) - 0.5) * (1.0 / 255.0) * 6.0;
   bg += grain;
@@ -152,6 +168,24 @@ void main(){
     }
   }
 
+  // Gentle falling snow for New Year themes
+  if (u_festive > 0.5) {
+    for(int sl=0; sl<2; sl++){
+      float fi = float(sl);
+      float scale = 5.0 + fi * 3.0;
+      vec2 sp = uv * vec2(u_res.x / u_res.y, 1.0) * scale;
+      sp.y += u_time * (0.055 + fi * 0.035);
+      sp.x += sin(u_time * 0.45 + fi * 2.0) * 0.18 + u_parallax * (0.1 + fi * 0.1);
+      vec2 id = floor(sp);
+      vec2 f = fract(sp) - 0.5;
+      float h = hash(id + fi * 31.7);
+      vec2 off = vec2(sin(h * 23.0) * 0.28, cos(h * 19.0) * 0.28);
+      float d = length(f - off);
+      float flake = smoothstep(0.06 + h * 0.05, 0.0, d) * step(0.55, h);
+      col += mix(vec3(1.0, 0.96, 0.85), vec3(0.85, 0.96, 1.0), fi * 0.5) * flake * (0.24 + h * 0.30);
+    }
+  }
+
   // Final lift and clamp
   col = max(col, 0.0);
   col = pow(col, vec3(0.98));
@@ -176,6 +210,8 @@ void main(){
     this.parallax = 0; this.parallaxTarget = 0;
     this.boost = 1; this.boostTarget = 1;
     this.bright = 1; this.sparkles = 1;
+    this.hasBg = false; this.bgImage = null; this.bgTexture = null;
+    this.bgAspect = 16 / 9; this.festive = 0; this.bgKey = ''; this.bgToken = 0;
     this.theme = (global.XMB_DATA && global.XMB_DATA.themes && global.XMB_DATA.themes[0]) || {top:'#6f9fd8',bottom:'#070c15',wave1:'#b8ddff',wave2:'#6fa8ee',wave3:'#e4f1ff'};
     this.raf = 0;
     this.init();
@@ -200,8 +236,18 @@ void main(){
     const loc = gl.getAttribLocation(p, 'a_pos');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    ['u_res','u_time','u_bright','u_sparkles','u_parallax','u_boost','u_bgTop','u_bgBottom','u_wave1','u_wave2','u_wave3']
+    this.placeholderTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.placeholderTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,0]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.bgTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.bgTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,0]));
+    ['u_res','u_time','u_bright','u_sparkles','u_parallax','u_boost','u_bgTop','u_bgBottom','u_wave1','u_wave2','u_wave3','u_bgTex','u_hasBg','u_bgAspect','u_festive']
       .forEach(n => this.uniforms[n] = gl.getUniformLocation(p, n));
+    gl.uniform1i(this.uniforms.u_bgTex, 0);
     this.resize();
     global.addEventListener('resize', () => this.resize());
     this._loop();
@@ -232,6 +278,22 @@ void main(){
     g.addColorStop(0, `rgb(${top.map(v=>v*255*m|0)})`);
     g.addColorStop(1, `rgb(${bot.map(v=>v*255*m|0)})`);
     ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+    // Wallpaper with cover fit
+    if (this.bgImage && this.hasBg) {
+      const img = this.bgImage;
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      if (iw && ih) {
+        const sa = w / h, ia = iw / ih;
+        let sw = iw, sh = ih, sx = 0, sy = 0;
+        if (sa > ia) { sh = ih * (ia / sa); sy = (ih - sh) / 2; }
+        else { sw = iw * (sa / ia); sx = (iw - sw) / 2; }
+        ctx.save();
+        ctx.globalAlpha = 0.2 + this.bright * 0.8;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        ctx.restore();
+      }
+    }
+    // PS3 silk ribbons stay on top of the wallpaper
     ctx.globalCompositeOperation = 'screen';
     [hex(this.theme.wave1),hex(this.theme.wave2),hex(this.theme.wave3),hex(this.theme.wave2)].forEach((c,k)=>{
       ctx.beginPath(); ctx.lineWidth = (26+k*14)*(w/1920+0.35);
@@ -239,6 +301,14 @@ void main(){
       for(let x=-20;x<=w+20;x+=10){ const y=h*(0.36+k*0.09)+Math.sin(x/(170+k*28)+t*(0.55-k*0.08)+k)*h*0.075; x===-20?ctx.moveTo(x,y):ctx.lineTo(x,y); }
       ctx.stroke();
     });
+    if (this.sparkles > 0.5) {
+      for (let i=0;i<28;i++) {
+        const x = ((i * 197.3 + t * (12 + i % 5 * 4)) % (w + 40)) - 20;
+        const y = ((i * 311.7 - t * (16 + i % 7 * 5)) % (h + 40) + h + 40) % (h + 40) - 20;
+        ctx.fillStyle = `rgba(255,250,235,${0.12 + (i%5)*0.05})`;
+        ctx.beginPath(); ctx.arc(x, y, 1.2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.globalCompositeOperation = 'source-over';
   };
 
@@ -253,6 +323,45 @@ void main(){
     this.theme = theme || this.theme;
     if (bright != null) this.bright = bright;
     if (sparkles != null) this.sparkles = sparkles ? 1 : 0;
+  };
+  Shader.prototype.setBackground = function (src, opts) {
+    const festive = !!(opts && opts.festive);
+    this.festive = festive ? 1 : 0;
+    const key = (src || '') + '|' + (festive ? '1' : '0');
+    if (key === this.bgKey) return;
+    this.bgKey = key;
+    const token = ++this.bgToken;
+    if (!src) {
+      this.hasBg = false; this.bgImage = null; this.bgTexture = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      if (token !== this.bgToken) return;
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      if (!iw || !ih) return;
+      this.bgImage = img;
+      this.bgAspect = iw / ih;
+      this.hasBg = true;
+      if (this.gl && this.bgTexture) {
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.bgTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        try {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        } catch (e) {
+          console.warn('XMB background texture', e);
+          this.hasBg = false;
+        }
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      }
+    };
+    img.onerror = () => { if (token === this.bgToken) { this.hasBg = false; this.bgImage = null; } };
+    img.src = src;
   };
   Shader.prototype.setParallax = function (v) { this.parallaxTarget = v; };
   Shader.prototype.setBoost = function (v) { this.boostTarget = v; };
@@ -275,6 +384,12 @@ void main(){
     gl.uniform3fv(u.u_wave1, hex(this.theme.wave1));
     gl.uniform3fv(u.u_wave2, hex(this.theme.wave2));
     gl.uniform3fv(u.u_wave3, hex(this.theme.wave3));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, (this.hasBg && this.bgTexture) ? this.bgTexture : this.placeholderTex);
+    gl.uniform1i(u.u_bgTex, 0);
+    gl.uniform1f(u.u_hasBg, (this.hasBg && this.bgTexture) ? 1 : 0);
+    gl.uniform1f(u.u_bgAspect, this.bgAspect || (16 / 9));
+    gl.uniform1f(u.u_festive, this.festive);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   Shader.dayFactor = function (date) {

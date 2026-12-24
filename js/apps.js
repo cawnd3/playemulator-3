@@ -78,6 +78,20 @@
     });
   }
 
+  async function chooseCustomBackground(api) {
+    const B = global.XMBBridge;
+    if (!B || typeof B.pickCustomBackground !== 'function') return false;
+    const res = await B.pickCustomBackground();
+    if (res && res.canceled) return false;
+    if (!res || res.error || !res.dataUrl) {
+      api.showToast('Custom Background', (res && res.error) || 'Could not load the selected image.', 'settings');
+      return false;
+    }
+    api.setCustomBackground(res.dataUrl, true);
+    if (B.saveCustomBackground) B.saveCustomBackground(res.dataUrl);
+    return true;
+  }
+
   function openSettings(api) {
     const s = api.state.settings;
     const I = window.XMBI18n || { t: (x)=>x };
@@ -87,6 +101,8 @@
         body.innerHTML = `
           <h4>${I.t('Language')}</h4><div class="option-list" id="langList"></div>
           <h4>${I.t('Theme')}</h4><div class="option-list" id="themeList"></div>
+          <h4>${I.t('Custom background')}</h4><div class="option-list" id="bgList"></div>
+          <div class="settings-hint" id="bgHint"></div>
           <h4>${I.t('Brightness')}</h4>
           <div class="range-row"><input type="range" id="brightRange" min="20" max="100" value="${Math.round(s.brightness*100)}"><output id="brightOut">${Math.round(s.brightness*100)}%</output></div>
           <h4>${I.t('System')}</h4><div class="option-list" id="sysToggles"></div>`;
@@ -105,19 +121,63 @@
           });
         }
         const tl = body.querySelector('#themeList');
+        const bgl = body.querySelector('#bgList');
+        const bgHint = body.querySelector('#bgHint');
+        const hasCustom = () => !!(global.XMBBridge && global.XMBBridge.getCustomBackground && global.XMBBridge.getCustomBackground());
+        function selectThemeRow(id) {
+          body.querySelectorAll('#themeList .option-row, #bgList .option-row').forEach(r => r.classList.remove('selected'));
+          const row = tl.querySelector(`.option-row[data-theme-id="${id}"]`);
+          if (row) row.classList.add('selected');
+        }
+        function renderBg() {
+          const loaded = hasCustom();
+          bgl.innerHTML = '';
+          const pick = el('div','option-row'+(api.state.settings.theme==='custom'?' selected':''),
+            `<span class="opt-label"></span><span class="tick">✓</span>`);
+          pick.querySelector('.opt-label').textContent = I.t(loaded ? 'Custom image loaded' : 'Choose image…');
+          pick.addEventListener('click', async () => {
+            const ok = await chooseCustomBackground(api);
+            if (ok) { api.Audio.confirm(); selectThemeRow('custom'); renderBg(); }
+          });
+          bgl.appendChild(pick);
+          if (loaded) {
+            const rem = el('div','option-row', `<span class="opt-label"></span>`);
+            rem.querySelector('.opt-label').textContent = I.t('Remove custom background');
+            rem.addEventListener('click', async () => {
+              const B = global.XMBBridge;
+              if (B && B.clearCustomBackground) await B.clearCustomBackground();
+              api.setCustomBackground('', false);
+              if (api.state.settings.theme === 'custom') api.setSetting('theme', 'original');
+              selectThemeRow(api.state.settings.theme);
+              renderBg();
+              api.Audio.back();
+            });
+            bgl.appendChild(rem);
+          }
+          bgHint.textContent = I.t('Wave, glow and sparkles stay on top of your image.');
+        }
         D.themes.forEach(t => {
           const row = el('div','option-row'+(s.theme===t.id?' selected':''),`
             <span class="swatch" style="background:linear-gradient(180deg,${t.top},${t.bottom})"></span>
             <span class="opt-label"></span><span class="tick">✓</span>`);
+          row.dataset.themeId = t.id;
           row.querySelector('.opt-label').textContent = I.t(t.label) || t.label;
-          row.addEventListener('click', () => {
-            api.setSetting('theme', t.id);
-            body.querySelectorAll('#themeList .option-row').forEach(r=>r.classList.remove('selected'));
-            row.classList.add('selected');
+          row.addEventListener('click', async () => {
+            if (t.custom && !hasCustom()) {
+              const ok = await chooseCustomBackground(api);
+              if (!ok) return;
+            } else if (t.custom) {
+              api.setCustomBackground(hasCustom(), true);
+            } else {
+              api.setSetting('theme', t.id);
+            }
+            selectThemeRow(t.id);
+            renderBg();
             api.Audio.confirm();
           });
           tl.appendChild(row);
         });
+        renderBg();
         const br = body.querySelector('#brightRange'), bo = body.querySelector('#brightOut');
         br.addEventListener('input', () => { const v=+br.value/100; bo.textContent=br.value+'%'; api.setSetting('brightness', v); });
         const toggles = body.querySelector('#sysToggles');

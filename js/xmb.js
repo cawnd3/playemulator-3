@@ -36,6 +36,7 @@
       hud: 1080,
       keyTone: true,
     },
+    customBackgroundUrl: '',
     music: { playing: false, index: 0 },
   };
   // start on Users like PlayEmulator 3
@@ -66,7 +67,17 @@
   }
   function applyTheme() {
     const t = activeTheme();
-    if (global.xmbShader) global.xmbShader.setTheme(t, effectiveBrightness(), state.settings.sparkles);
+    if (global.xmbShader) {
+      global.xmbShader.setTheme(t, effectiveBrightness(), state.settings.sparkles);
+      if (t.custom) {
+        global.xmbShader.setBackground(state.customBackgroundUrl || null, { festive: false });
+      } else if (t.caption || t.image) {
+        const bg = global.XMBFestiveBackgrounds && global.XMBFestiveBackgrounds.get(t.id, t);
+        global.xmbShader.setBackground(bg && bg.dataUrl, { festive: !!t.festive });
+      } else {
+        global.xmbShader.setBackground(null, { festive: false });
+      }
+    }
     document.documentElement.style.setProperty('--ui', ({720:0.84,1080:1,1440:1.12,2160:1.35}[state.settings.hud] || 1));
   }
 
@@ -573,7 +584,7 @@
     state.bootPhase = 'coldboot';
     dom.boot.dataset.phase = 'coldboot';
     playBootSound();
-    setTimeout(() => { if (state.bootPhase === 'coldboot') finishBoot(); }, 5200);
+    setTimeout(() => { if (state.bootPhase === 'coldboot') finishBoot(); }, 5600);
   }
   function finishBoot() {
     if (state.booted) return;
@@ -654,6 +665,11 @@
     showTakeover, hideTakeover, fmtClock, effectiveBrightness, activeTheme,
     getState: () => state,
     setSetting: (k,v) => { state.settings[k]=v; if(k==='keyTone') Audio.setKeyTone(v); applyTheme(); renderStatus(); },
+    setCustomBackground: (dataUrl, selectTheme) => {
+      state.customBackgroundUrl = typeof dataUrl === 'string' ? dataUrl : '';
+      if (selectTheme) state.settings.theme = 'custom';
+      applyTheme();
+    },
   };
 
   function init() {

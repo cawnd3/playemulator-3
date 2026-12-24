@@ -9,6 +9,7 @@
 
   const bridge = global.electronXMB || null;
   const SETTINGS_KEY = 'ps3xmb.settings.v1';
+  const CUSTOM_BG_KEY = 'pe3.custom-background';
   const DEFAULT_SETTINGS = {
     theme: 'original',
     brightness: 1,
@@ -308,11 +309,77 @@
     }
   }
 
+  /* ---------- Custom background ---------- */
+  async function pickCustomBackground() {
+    if (bridge && typeof bridge.pickBackground === 'function') {
+      try {
+        const res = await bridge.pickBackground();
+        if (!res || !res.ok) return { canceled: !(res && res.error), error: res && res.error };
+        return { dataUrl: res.dataUrl };
+      } catch (err) {
+        return { error: String(err && err.message || err) };
+      }
+    }
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = () => {
+        const f = input.files && input.files[0];
+        if (!f) return resolve({ canceled: true });
+        const reader = new FileReader();
+        reader.onload = () => resolve({ dataUrl: String(reader.result || '') });
+        reader.onerror = () => resolve({ error: 'Unable to read image' });
+        reader.readAsDataURL(f);
+      };
+      input.click();
+    });
+  }
+
+  function saveCustomBackground(dataUrl) {
+    if (bridge) return;
+    try {
+      if (dataUrl) global.localStorage.setItem(CUSTOM_BG_KEY, dataUrl);
+      else global.localStorage.removeItem(CUSTOM_BG_KEY);
+    } catch (_) { /* quota or storage disabled */ }
+  }
+
+  async function clearCustomBackground() {
+    if (bridge && typeof bridge.clearBackground === 'function') {
+      try { await bridge.clearBackground(); } catch (_) {}
+    }
+    saveCustomBackground('');
+  }
+
+  async function loadCustomBackground() {
+    let dataUrl = '';
+    if (bridge && typeof bridge.getBackground === 'function') {
+      try { const res = await bridge.getBackground(); dataUrl = (res && res.dataUrl) || ''; } catch (_) {}
+    } else {
+      try { dataUrl = global.localStorage.getItem(CUSTOM_BG_KEY) || ''; } catch (_) {}
+    }
+    if (global.XMB && typeof global.XMB.setCustomBackground === 'function') {
+      if (dataUrl) global.XMB.setCustomBackground(dataUrl, false);
+      else if (global.XMB.getState().settings.theme === 'custom') {
+        global.XMB.setSetting('theme', 'original');
+      }
+    }
+    return dataUrl;
+  }
+
   /* ---------- Init ---------- */
   function init() {
     installNativeShortcuts();
     patchSettings(global.XMB);
-    global.XMBBridge = { reloadGames };
+    global.XMBBridge = {
+      reloadGames,
+      pickCustomBackground,
+      saveCustomBackground,
+      clearCustomBackground,
+      loadCustomBackground,
+      getCustomBackground: () => (global.XMB && global.XMB.getState().customBackgroundUrl) || '',
+    };
+    loadCustomBackground();
     loadNativeContent();
     global.requestAnimationFrame(pollGamepad);
   }
