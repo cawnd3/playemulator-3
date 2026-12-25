@@ -79,6 +79,9 @@
       }
     }
     document.documentElement.style.setProperty('--ui', ({720:0.84,1080:1,1440:1.12,2160:1.35}[state.settings.hud] || 1));
+    if (global.XMBCountdown && global.XMBCountdown.syncFestive) {
+      global.XMBCountdown.syncFestive(!!t.festive);
+    }
   }
 
   /* ---------- Status pill ---------- */

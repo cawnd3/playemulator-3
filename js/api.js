@@ -44,8 +44,11 @@
 
   async function request(route, body, method) {
     const verb = method || 'POST';
-    const query = verb === 'GET' && body && body.token
-      ? '?token=' + encodeURIComponent(body.token)
+    const query = verb === 'GET' && body
+      ? '?' + Object.keys(body)
+          .filter(k => body[k] !== undefined && body[k] !== null)
+          .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(body[k]))
+          .join('&')
       : '';
     const url = baseUrl + route + query;
     const bridge = global.electronXMB;

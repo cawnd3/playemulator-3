@@ -139,7 +139,7 @@
       up: allow('up') && (btn(12) || axis(1) < -0.55),
       down: allow('down') && (btn(13) || axis(1) > 0.55),
       left: allow('left') && (btn(14) || axis(0) < -0.55),
-      right: allow('right') || (btn(15) || axis(0) > 0.55),
+      right: allow('right') && (btn(15) || axis(0) > 0.55),
       accept: allow('accept') && (btn(0) || btn(9)),
       cancel: btn(1) || btn(8),
       options: allow('options') && btn(3),
@@ -227,7 +227,7 @@
       )));
       localGames.forEach((g) => game.items.push(makeItem(
         'native-local-' + g.id, g.name,
-        `Local game ? ${g.path}`, g.iconUrl ? '' : 'gamepad', 'launchLocalGame', {
+        `Local game · ${g.path}`, g.iconUrl ? '' : 'gamepad', 'launchLocalGame', {
           id: g.id,
           card: g.name.toUpperCase(),
           iconUrl: g.iconUrl || '',
