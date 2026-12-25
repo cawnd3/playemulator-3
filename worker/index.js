@@ -654,3 +654,4 @@ export default {
 
 // 1.0.10 update channel
 // 1.0.11 update channel
+// 1.0.12 update channel

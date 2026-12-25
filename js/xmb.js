@@ -608,8 +608,14 @@
     applyTheme();
     showToast('PlayEmulator 3', 'System ready. Sign in to use your profile and friends.', 'user');
   }
+  let lastSkipAt = -Infinity;
   function skipBoot() {
     if (state.booted) return;
+    // One physical key press / click / wheel gesture advances exactly one boot
+    // phase; without this guard bubbling listeners skipped both phases at once.
+    const now = performance.now();
+    if (now - lastSkipAt < 400) return;
+    lastSkipAt = now;
     if (state.bootPhase === 'warning') startColdboot();
     else if (state.bootPhase === 'coldboot') finishBoot();
   }
@@ -687,8 +693,6 @@
     applyTheme();
     showBoot();
 
-    dom.boot.addEventListener('click', skipBoot);
-    dom.boot.addEventListener('keydown', skipBoot);
     window.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('click', onClick);
