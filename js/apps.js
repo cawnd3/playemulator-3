@@ -130,6 +130,8 @@
           body.querySelectorAll('#themeList .option-row, #bgList .option-row').forEach(r => r.classList.remove('selected'));
           const row = tl.querySelector(`.option-row[data-theme-id="${id}"]`);
           if (row) row.classList.add('selected');
+          const pick = bgl.querySelector('.option-row');
+          if (pick) pick.classList.toggle('selected', id === 'custom');
         }
         function renderBg() {
           const url = customUrl();
@@ -676,47 +678,271 @@
   }
 
   function openTrophies(api) {
+    const I = window.XMBI18n || { t: x => x };
+    const tr = (key, vars) => {
+      let text = I.t(key);
+      if (vars) Object.keys(vars).forEach(k => { text = text.split('{' + k + '}').join(String(vars[k])); });
+      return text;
+    };
+    const B = global.XMBBridge;
+    const supported = !!(B && typeof B.getSteamAchievementsConfig === 'function' &&
+      typeof B.connectSteamAchievements === 'function' &&
+      typeof B.refreshSteamAchievements === 'function');
+
     api.openModal({
-      title: 'Trophy Collection', icon: 'trophy', wide: true,
+      title: I.t('Trophy Collection'), icon: 'trophy', wide: true,
       render(body, foot) {
-        let sel = 0;
-        function draw() {
-          body.innerHTML = '';
-          if (!D.trophies.length) {
-            const empty = el('p','muted','');
-            empty.textContent = 'Нет трофеев.';
+        let config = null;
+        let data = null;
+        let error = '';
+        let busy = false;
+        let selected = 0;
+        let showLocked = true;
+
+        function setButton(btn, label, disabled) {
+          btn.textContent = label;
+          btn.disabled = !!disabled;
+        }
+
+        function renderFoot() {
+          foot.innerHTML = '';
+          if (supported && config && config.connected) {
+            const refresh = el('button', 'ps-btn', '');
+            setButton(refresh, I.t('Refresh'), busy);
+            refresh.onclick = () => loadData(true);
+            const toggle = el('button', 'ps-btn', '');
+            setButton(toggle, I.t(showLocked ? 'Hide locked' : 'Show locked'), busy);
+            toggle.onclick = () => { showLocked = !showLocked; api.Audio.move(); render(); };
+            const disconnect = el('button', 'ps-btn danger', '');
+            setButton(disconnect, I.t('Disconnect'), busy);
+            disconnect.onclick = disconnectSteam;
+            foot.append(refresh, toggle, disconnect);
+          }
+          const close = el('button', 'ps-btn primary', I.t('Close'));
+          close.onclick = () => { api.closeModal(); api.Audio.back(); };
+          foot.append(close);
+        }
+
+        function renderError() {
+          if (!error) return;
+          const note = el('p', 'muted achievement-error', '');
+          note.textContent = error;
+          body.append(note);
+        }
+
+        function inputRow(labelText, type, placeholder, value) {
+          const label = el('label', '', '');
+          label.appendChild(document.createTextNode(labelText));
+          const input = document.createElement('input');
+          input.className = 'ps-input';
+          input.type = type;
+          input.autocomplete = 'off';
+          input.spellcheck = false;
+          input.placeholder = placeholder;
+          input.value = value || '';
+          label.appendChild(input);
+          return { label, input };
+        }
+
+        function renderConnect() {
+          const intro = el('p', 'muted', '');
+          intro.textContent = I.t('Make your Steam profile public');
+          body.append(intro);
+          const form = el('div', 'steam-connect-form');
+          const id = inputRow(I.t('SteamID64 or vanity URL'), 'text', '76561198...',
+            config && config.steamId ? config.steamId : '');
+          const key = inputRow(I.t('Steam Web API key'), 'password', '32-character key', '');
+          form.append(id.label, key.label);
+          if (config && config.connected && config.maskedKey) {
+            const saved = el('p', 'muted', '');
+            saved.textContent = tr('API key', { key: config.maskedKey });
+            form.append(saved);
+          }
+          const keyLink = el('button', 'ps-btn steam-key-link', I.t('Get your Steam Web API key'));
+          keyLink.type = 'button';
+          keyLink.onclick = () => { if (B.openSteamApiKeyPage) B.openSteamApiKeyPage(); };
+          form.append(keyLink);
+          const privacy = el('p', 'muted', '');
+          privacy.textContent = I.t('Steam credentials privacy');
+          form.append(privacy);
+          const submit = el('button', 'ps-btn primary', '');
+          setButton(submit, I.t(busy ? 'Connecting...' : 'Connect'), busy);
+          submit.type = 'button';
+          submit.onclick = () => connectSteam(id.input.value, key.input.value);
+          key.input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); connectSteam(id.input.value, key.input.value); }
+          });
+          form.append(submit);
+          body.append(form);
+        }
+
+        function renderData() {
+          const totals = data.totals || { total: 0, unlocked: 0 };
+          const percent = totals.total ? Math.round(totals.unlocked / totals.total * 100) : 0;
+          const hero = el('div', 'trophy-hero', `
+            <div class="trophy-level"></div>
+            <div class="th-main"><div class="th-name"></div><div class="th-sub"></div><div class="th-meta"></div></div>`);
+          hero.querySelector('.trophy-level').textContent = percent + '%';
+          hero.querySelector('.th-name').textContent = I.t('Steam achievements');
+          hero.querySelector('.th-sub').textContent = tr('achievements unlocked', totals) +
+            ' · ' + tr('Unlock rate', { percent });
+          const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString() : '';
+          hero.querySelector('.th-meta').textContent = tr('Connected as', { id: data.steamId }) +
+            (updated ? ' · ' + tr('Last updated', { date: updated }) : '') +
+            (data.source === 'cache' ? ' · ' + I.t('Cached data') : '');
+          body.append(hero);
+          if (data.warning) {
+            const warn = el('p', 'muted achievement-note', '');
+            warn.textContent = data.warning;
+            body.append(warn);
+          }
+          const games = data.games || [];
+          if (!games.length) {
+            const empty = el('p', 'muted', '');
+            empty.textContent = I.t('No games with achievements');
             body.append(empty);
             return;
           }
-          const g = D.trophies[sel];
-          const hero = el('div','trophy-hero', `
-            <div class="trophy-level">24</div>
-            <div class="th-main"><div class="th-name"></div><div class="th-sub"></div></div>`);
-          hero.querySelector('.th-name').textContent =
-            (global.XMBAccount && global.XMBAccount.user && global.XMBAccount.user.displayName) || 'Player';
-          hero.querySelector('.th-sub').textContent = `Trophy Level 24 · ${g.earned}/${g.total} trophies in ${g.game}`;
-          body.append(hero);
-          const tabs = el('div','trophy-tabs');
-          D.trophies.forEach((tg,i) => {
-            const b = el('button','trophy-tab'+(i===sel?' active':'')); b.textContent = tg.game;
-            b.onclick = () => { sel=i; api.Audio.move(); draw(); };
+          if (selected >= games.length) selected = 0;
+          const tabs = el('div', 'trophy-tabs');
+          games.forEach((g, i) => {
+            const b = el('button', 'trophy-tab' + (i === selected ? ' active' : ''));
+            b.type = 'button';
+            b.textContent = g.name + ' · ' + g.unlocked + '/' + g.total;
+            b.onclick = () => { selected = i; api.Audio.move(); render(); };
             tabs.appendChild(b);
           });
           body.append(tabs);
-          const grid = el('div','trophy-grid');
-          g.list.forEach(t => {
-            const card = el('div','trophy-card'+(t.got?'':' locked'));
-            const k = {platinum:'trophyPlatinum',gold:'trophyGold',silver:'trophySilver',bronze:'trophyBronze'}[t.kind]||'trophy';
-            card.innerHTML = `${icon(k)}<div><div class="tc-name"></div><div class="tc-desc"></div></div>`;
-            card.querySelector('.tc-name').textContent = t.name;
-            card.querySelector('.tc-desc').textContent = t.desc;
+          const game = games[selected];
+          const grid = el('div', 'trophy-grid');
+          const all = Array.isArray(game.achievements) ? game.achievements : [];
+          const list = showLocked ? all : all.filter(a => a.achieved);
+          if (!list.length) {
+            const empty = el('p', 'muted', '');
+            empty.textContent = I.t('No achievements in this game');
+            body.append(empty);
+            return;
+          }
+          list.forEach(a => {
+            const card = el('div', 'trophy-card' + (a.achieved ? '' : ' locked'));
+            const imgSrc = a.achieved ? (a.icon || a.iconGray) : a.iconGray;
+            const iconHtml = imgSrc
+              ? `<img class="trophy-icon" src="${imgSrc.replace(/"/g, '&quot;')}" alt="">`
+              : icon('trophy');
+            card.innerHTML = `${iconHtml}<div class="tc-copy"><div class="tc-name"></div><div class="tc-desc"></div><div class="tc-time"></div></div>`;
+            card.querySelector('.tc-name').textContent = a.hidden && !a.achieved ? I.t('Hidden achievement') : a.displayName;
+            card.querySelector('.tc-desc').textContent = a.hidden && !a.achieved
+              ? I.t('Locked')
+              : (a.description || I.t('Steam achievements'));
+            card.querySelector('.tc-time').textContent = a.achieved && a.unlockTime
+              ? tr('Unlocked on', { date: new Date(a.unlockTime * 1000).toLocaleDateString() })
+              : I.t('Locked');
             grid.appendChild(card);
           });
           body.append(grid);
         }
-        draw();
-        foot.append(el('button','ps-btn primary','Close'));
-        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+
+        function render() {
+          body.innerHTML = '';
+          if (!supported) {
+            body.append(el('p', 'muted', I.t('Steam achievements require the desktop version')));
+            body.append(el('p', 'muted', I.t('Make your Steam profile public')));
+          } else if (busy) {
+            body.append(el('p', 'muted', I.t('Loading achievements...')));
+          } else {
+            if (config && config.connected && data) renderData();
+            else renderConnect();
+            renderError();
+          }
+          renderFoot();
+        }
+
+        async function connectSteam(steamId, apiKey) {
+          if (!supported || busy) return;
+          error = '';
+          busy = true;
+          render();
+          try {
+            const res = await B.connectSteamAchievements({ steamId, apiKey });
+            if (!body.isConnected) return;
+            if (res && res.ok) {
+              data = res.data;
+              config = await B.getSteamAchievementsConfig();
+              selected = 0;
+              api.Audio.confirm();
+            } else {
+              error = (res && res.error) || errorText(null);
+            }
+          } catch (e) {
+            error = errorText(e);
+          } finally {
+            busy = false;
+            if (body.isConnected) render();
+          }
+        }
+
+        async function loadData(force) {
+          if (!supported || busy) return;
+          error = '';
+          busy = true;
+          render();
+          try {
+            const res = await B.refreshSteamAchievements(!!force);
+            if (!body.isConnected) return;
+            if (res && res.ok) {
+              data = res.data;
+              config = await B.getSteamAchievementsConfig();
+              selected = 0;
+              api.Audio.confirm();
+            } else {
+              error = (res && res.error) || errorText(null);
+            }
+          } catch (e) {
+            error = errorText(e);
+          } finally {
+            busy = false;
+            if (body.isConnected) render();
+          }
+        }
+
+        async function disconnectSteam() {
+          if (!supported || busy) return;
+          error = '';
+          busy = true;
+          render();
+          try {
+            await B.disconnectSteamAchievements();
+            data = null;
+            config = { connected: false, steamId: '', maskedKey: '' };
+            selected = 0;
+            api.Audio.back();
+          } catch (e) {
+            error = errorText(e);
+          } finally {
+            busy = false;
+            if (body.isConnected) render();
+          }
+        }
+
+        (async () => {
+          if (!supported) { render(); return; }
+          try {
+            config = await B.getSteamAchievementsConfig();
+            if (config && config.connected) {
+              busy = true;
+              render();
+              const res = await B.refreshSteamAchievements(false);
+              if (!body.isConnected) return;
+              if (res && res.ok) data = res.data;
+              else error = (res && res.error) || errorText(null);
+              busy = false;
+            }
+          } catch (e) {
+            error = errorText(e);
+            busy = false;
+          }
+          if (body.isConnected) render();
+        })();
       }
     });
   }
@@ -1174,30 +1400,31 @@
 
   function openLocalGames(api) {
     if (!bridge || typeof bridge.getLocalGames !== 'function') {
-      api.showToast('Local Games', '???????? ?????? ? ?????????? ??????.', 'gamepad');
+      api.showToast('Local Games', 'Локальные игры доступны в десктопной версии.', 'gamepad');
       return;
     }
     api.openModal({
       title: 'Local Games', icon: 'gamepad', wide: true,
       render(body, foot) {
-        const hint = el('p','muted','????????...');
+        const hint = el('p','muted','Загрузка...');
         body.append(hint);
 
         async function load() {
-          hint.textContent = '????????...';
+          hint.textContent = 'Загрузка...';
           try {
             const result = await bridge.getLocalGames();
             const games = (result && result.ok && result.data) || [];
             body.querySelectorAll('.local-game-row').forEach(row => row.remove());
             if (!games.length) {
               const empty = el('p','muted local-game-row','');
-              empty.textContent = '????????? ???? ?? ?????????. ??????? ?Add Game? ? ???????? ??????????? ???? ????.';
+              empty.textContent = 'Пока нет добавленных игр. Нажмите «Add Game», чтобы выбрать исполняемый файл на компьютере.';
               body.append(empty);
             }
             games.forEach(g => {
               const row = el('div','list-row local-game-row');
-              const thumb = g.iconUrl || g.coverUrl
-                ? `<img class="local-game-thumb" src="${g.iconUrl || g.coverUrl}" alt="">`
+              const thumbUrl = g.iconUrl || g.coverUrl;
+              const thumb = thumbUrl
+                ? `<img class="local-game-thumb" src="${String(thumbUrl).replace(/"/g, '&quot;')}" alt="">`
                 : `<span class="row-icon">${icon('gamepad')}</span>`;
               row.innerHTML = `${thumb}<div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div><div class="row-side"></div>`;
               row.querySelector('.row-title').textContent = g.name;
@@ -1207,7 +1434,7 @@
               launch.onclick = async () => {
                 const res = await bridge.launchLocalGame(g.id);
                 api.showToast(res && res.ok ? 'Launching Game' : 'Launch Failed',
-                  res && res.ok ? g.name : ((res && res.error) || '?? ??????? ????????? ????.'), 'gamepad');
+                  res && res.ok ? g.name : ((res && res.error) || 'Не удалось запустить игру.'), 'gamepad');
               };
               const coverBtn = el('button','ps-btn','Cover');
               coverBtn.onclick = async () => {
@@ -1219,7 +1446,7 @@
                   api.showToast('Cover Updated', g.name, 'photo');
                   load();
                 } else {
-                  api.showToast('Error', (res && res.error) || '?? ??????? ?????????? ???????.', 'info');
+                  api.showToast('Error', (res && res.error) || 'Не удалось обновить обложку.', 'info');
                 }
               };
               const iconBtn = el('button','ps-btn','Icon');
@@ -1232,7 +1459,7 @@
                   api.showToast('Icon Updated', g.name, 'photo');
                   load();
                 } else {
-                  api.showToast('Error', (res && res.error) || '?? ??????? ?????????? ??????.', 'info');
+                  api.showToast('Error', (res && res.error) || 'Не удалось обновить иконку.', 'info');
                 }
               };
               const clearBtn = el('button','ps-btn','Clear Art');
@@ -1252,7 +1479,7 @@
                   api.showToast('Game Removed', g.name, 'gamepad');
                   load();
                 } else {
-                  api.showToast('Error', (res && res.error) || '?? ??????? ??????? ????.', 'info');
+                  api.showToast('Error', (res && res.error) || 'Не удалось удалить игру.', 'info');
                 }
               };
               side.append(launch, coverBtn, iconBtn, clearBtn, remove);
@@ -1266,10 +1493,10 @@
           const result = await bridge.pickLocalGame();
           if (result && result.ok) {
             if (global.XMBBridge && global.XMBBridge.reloadGames) global.XMBBridge.reloadGames();
-            api.showToast('Game Added', result.game ? result.game.name : '???? ?????????.', 'gamepad');
+            api.showToast('Game Added', result.game ? result.game.name : 'Игра добавлена.', 'gamepad');
             load();
           } else if (result && !result.canceled) {
-            api.showToast('Error', result.error || '?? ??????? ???????? ????.', 'info');
+            api.showToast('Error', result.error || 'Не удалось добавить игру.', 'info');
           }
         };
         const close = el('button','ps-btn','Close');

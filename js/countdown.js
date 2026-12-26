@@ -8,6 +8,7 @@
   const NODE_ID = 'nyCountdown';
   let timer = 0;
   let node = null;
+  let festiveState = false;
 
   function pad(n) { return String(n).padStart(2, '0'); }
 
@@ -57,6 +58,7 @@
     if (timer) return;
     node = document.getElementById(NODE_ID);
     if (!node) return;
+    node.classList.toggle('festive', festiveState);
     render();
     timer = global.setInterval(render, 1000);
     global.addEventListener('focus', render);
@@ -65,7 +67,8 @@
   }
 
   function syncFestive(active) {
-    if (node) node.classList.toggle('festive', !!active);
+    festiveState = !!active;
+    if (node) node.classList.toggle('festive', festiveState);
   }
 
   global.XMBCountdown = { start, render, syncFestive, nextNewYear, localUtcOffset };

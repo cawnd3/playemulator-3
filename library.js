@@ -286,58 +286,6 @@ async function cacheSteamArt(userData, appids) {
   return out;
 }
 
-/* ---------- Локальные игры (не из Steam) ---------- */
-function localGamesFile(userData) {
-  return path.join(userData, 'local-games.json');
-}
-
-function listLocalGames(userData) {
-  try {
-    const games = JSON.parse(fs.readFileSync(localGamesFile(userData), 'utf8'));
-    return Array.isArray(games) ? games.filter(g => g && g.id && g.path) : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function saveLocalGames(userData, games) {
-  fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(localGamesFile(userData), JSON.stringify(games, null, 2), 'utf8');
-}
-
-function addLocalGame(userData, game) {
-  const file = String(game && game.path || '');
-  if (!file || !fs.existsSync(file)) return { ok: false, error: 'Файл не найден' };
-  const games = listLocalGames(userData);
-  const id = crypto.createHash('sha1').update(file.toLowerCase()).digest('hex').slice(0, 12);
-  if (games.some(g => g.id === id)) return { ok: false, error: 'Эта игра уже добавлена' };
-  const name = String(game.name || '').trim() || path.basename(file).replace(/\.[^.]+$/, '');
-  games.push({ id, name, path: file, addedAt: Date.now() });
-  saveLocalGames(userData, games);
-  return { ok: true, game: { id, name, path: file } };
-}
-
-function removeLocalGame(userData, id) {
-  const games = listLocalGames(userData);
-  const next = games.filter(g => g.id !== id);
-  if (next.length === games.length) return { ok: false, error: 'Игра не найдена' };
-  saveLocalGames(userData, next);
-  return { ok: true, games: next };
-}
-
-module.exports = {
-  KINDS,
-  getFolders,
-  addFolder,
-  removeFolder,
-  scanMedia,
-  scanSteam,
-  cacheSteamArt,
-  listLocalGames,
-  addLocalGame,
-  removeLocalGame,
-};
-
 /* ---------- Local games (not from Steam) ---------- */
 function localGamesFile(userData) {
   return path.join(userData, 'local-games.json');
@@ -365,6 +313,14 @@ function normalizeLocalGame(game) {
   };
 }
 
+function plainLocalGame(g) {
+  return {
+    id: g.id, name: g.name, path: g.path,
+    iconPath: g.iconPath || '', coverPath: g.coverPath || '',
+    addedAt: g.addedAt,
+  };
+}
+
 function listLocalGames(userData) {
   try {
     const games = JSON.parse(fs.readFileSync(localGamesFile(userData), 'utf8'));
@@ -381,45 +337,38 @@ function saveLocalGames(userData, games) {
 
 function addLocalGame(userData, game) {
   const file = String(game && game.path || '');
-  if (!file || !fs.existsSync(file)) return { ok: false, error: '???? ?? ??????.' };
-  const games = listLocalGames(userData).map(g => ({
-    id: g.id, name: g.name, path: g.path, iconPath: g.iconPath || '', coverPath: g.coverPath || '', addedAt: g.addedAt,
-  }));
+  if (!file || !fs.existsSync(file)) return { ok: false, error: 'Файл не найден' };
+  const games = listLocalGames(userData).map(plainLocalGame);
   const id = crypto.createHash('sha1').update(file.toLowerCase()).digest('hex').slice(0, 12);
-  if (games.some(g => g.id === id)) return { ok: false, error: '??? ???? ??? ?????????.' };
+  if (games.some(g => g.id === id)) return { ok: false, error: 'Эта игра уже добавлена' };
   const name = String(game.name || '').trim() || path.basename(file).replace(/\.[^.]+$/, '');
   games.push({ id, name, path: file, iconPath: '', coverPath: '', addedAt: Date.now() });
   saveLocalGames(userData, games);
-  const saved = normalizeLocalGame(games[games.length - 1]);
-  return { ok: true, game: saved };
+  return { ok: true, game: normalizeLocalGame(games[games.length - 1]) };
 }
 
 function removeLocalGame(userData, id) {
-  const games = listLocalGames(userData).map(g => ({
-    id: g.id, name: g.name, path: g.path, iconPath: g.iconPath || '', coverPath: g.coverPath || '', addedAt: g.addedAt,
-  }));
+  const games = listLocalGames(userData).map(plainLocalGame);
   const next = games.filter(g => g.id !== id);
-  if (next.length === games.length) return { ok: false, error: '???? ?? ???????.' };
+  if (next.length === games.length) return { ok: false, error: 'Игра не найдена' };
   saveLocalGames(userData, next);
   return { ok: true, games: next };
 }
 
 function updateLocalGame(userData, id, patch) {
-  const games = listLocalGames(userData).map(g => ({
-    id: g.id, name: g.name, path: g.path, iconPath: g.iconPath || '', coverPath: g.coverPath || '', addedAt: g.addedAt,
-  }));
+  const games = listLocalGames(userData).map(plainLocalGame);
   const game = games.find(g => g.id === id);
-  if (!game) return { ok: false, error: '???? ?? ???????.' };
+  if (!game) return { ok: false, error: 'Игра не найдена' };
   if (patch && typeof patch === 'object') {
     if (typeof patch.name === 'string' && patch.name.trim()) game.name = patch.name.trim().slice(0, 80);
     if (Object.prototype.hasOwnProperty.call(patch, 'iconPath')) {
       const value = typeof patch.iconPath === 'string' ? patch.iconPath : '';
-      if (value && !fs.existsSync(value)) return { ok: false, error: '???? ?????? ?? ??????.' };
+      if (value && !fs.existsSync(value)) return { ok: false, error: 'Файл иконки не найден' };
       game.iconPath = value;
     }
     if (Object.prototype.hasOwnProperty.call(patch, 'coverPath')) {
       const value = typeof patch.coverPath === 'string' ? patch.coverPath : '';
-      if (value && !fs.existsSync(value)) return { ok: false, error: '???? ??????? ?? ??????.' };
+      if (value && !fs.existsSync(value)) return { ok: false, error: 'Файл обложки не найден' };
       game.coverPath = value;
     }
   }

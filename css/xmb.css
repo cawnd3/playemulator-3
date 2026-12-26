@@ -1030,6 +1030,7 @@ kbd {
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .ps-btn:hover { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.45); color: #fff; }
+.ps-btn:disabled { opacity: 0.45; cursor: default; }
 .ps-btn.primary { background: rgba(120,170,230,0.18); border-color: rgba(140,190,255,0.45); }
 .ps-btn.primary:hover { background: rgba(120,170,230,0.3); }
 .ps-btn.danger { background: rgba(180,60,60,0.18); border-color: rgba(255,120,120,0.4); color: #ffcccc; }
@@ -1117,8 +1118,18 @@ kbd {
 .trophy-card { display: flex; gap: 12px; align-items: center; padding: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); }
 .trophy-card.locked { opacity: 0.4; filter: grayscale(0.5); }
 .trophy-card svg { width: 38px; height: 38px; flex: 0 0 38px; }
+.trophy-card img.trophy-icon { width: 38px; height: 38px; flex: 0 0 38px; object-fit: cover; border: 1px solid rgba(255,255,255,0.16); }
+.trophy-card .trophy-icon { filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5)); }
 .tc-name { font-size: 12px; color: #fff; }
 .tc-desc { font-size: 10px; color: rgba(255,255,255,0.5); margin-top: 2px; }
+.tc-time { font-size: 9px; color: rgba(160,205,255,0.7); margin-top: 3px; }
+.th-meta { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 5px; }
+.achievement-note { margin: 8px 0 12px; }
+.steam-connect-form { max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+.steam-connect-form label { margin-bottom: 0; }
+.steam-key-link { align-self: flex-start; }
+.achievement-note { color: rgba(255,215,150,0.85); }
+.achievement-error { color: rgba(255,170,170,0.9); }
 
 /* Browser */
 .browser-frame { border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.25); }

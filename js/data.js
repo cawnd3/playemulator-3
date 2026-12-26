@@ -59,7 +59,7 @@
       items: [
         it('gameData', 'Game Data Utility', 'Installed Steam and local games', 'gameData', 'gameData'),
         it('savedData', 'Saved Data Utility', 'No saved data yet', 'saveData', 'savedData'),
-        it('trophies', 'Trophy Collection', 'No trophies yet', 'trophy', 'trophies'),
+        it('trophies', 'Trophy Collection', 'Steam achievements', 'trophy', 'trophies'),
         it('addLocalGame', 'Add Local Game', 'Add an installed game executable', 'gamepad', 'addLocalGame'),
         it('manageLocalGames', 'Manage Local Games', 'Launch or remove local games', 'gamepad', 'manageLocalGames'),
         it('steamStore', 'Steam Store', 'Open store.steampowered.com', 'store', 'steamStore')

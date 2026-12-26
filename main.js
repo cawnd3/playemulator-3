@@ -11,6 +11,7 @@ const https = require('https');
 const { spawn } = require('child_process');
 const library = require('./library');
 const updater = require('./updates');
+const steamAchievements = require('./steam-achievements');
 
 const APP_ID = 'com.opencode.playemulator3';
 const userData = app.getPath('userData');
@@ -668,6 +669,38 @@ ipcMain.handle('xmb:launch-local-game', async (_event, id) => {
   if (!fs.existsSync(game.path)) return { ok: false, error: 'Файл игры не найден' };
   const error = await shell.openPath(game.path);
   return { ok: !error, error: error || null };
+});
+
+/* ---------- Steam achievements ---------- */
+ipcMain.handle('xmb:steam-achievements-config', () => ({
+  ok: true,
+  data: steamAchievements.publicConfig(userData),
+}));
+
+ipcMain.handle('xmb:steam-achievements-connect', async (_event, input) => {
+  try {
+    return { ok: true, data: await steamAchievements.connect(userData, input) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+ipcMain.handle('xmb:steam-achievements-refresh', async (_event, force) => {
+  try {
+    return { ok: true, data: await steamAchievements.refresh(userData, !!force) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+ipcMain.handle('xmb:steam-achievements-disconnect', () => {
+  steamAchievements.disconnect(userData);
+  return { ok: true };
+});
+
+ipcMain.handle('xmb:steam-achievements-open-key', async () => {
+  await shell.openExternal('https://steamcommunity.com/dev/apikey');
+  return { ok: true };
 });
 
 /* ---------- Custom background ---------- */

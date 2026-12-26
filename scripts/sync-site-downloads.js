@@ -13,6 +13,7 @@ const releaseBase = `https://github.com/${repo}/releases/download/${tag}/`;
 const artifactDir = path.join(root, 'site', 'downloads');
 const manifestDir = path.join(root, 'site', 'public', 'downloads');
 const manifestFile = path.join(manifestDir, 'update.json');
+const appManifestFile = path.join(manifestDir, 'app-update.json');
 
 const artifacts = {
   setup: path.join(root, 'dist', `PlayEmulator-3-Setup-${pkg.version}.exe`),
@@ -52,6 +53,8 @@ const manifest = {
   setupSize: icons.setupSize,
   portableSize: icons.portableSize,
 };
-fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-console.log(`Updated ${path.relative(root, manifestFile)} for version ${pkg.version}`);
+const serialized = JSON.stringify(manifest, null, 2) + '\n';
+fs.writeFileSync(manifestFile, serialized, 'utf8');
+fs.writeFileSync(appManifestFile, serialized, 'utf8');
+console.log(`Updated ${path.relative(root, manifestFile)} and app-update.json for version ${pkg.version}`);
 console.log(`Release downloads: ${releaseBase}`);

@@ -179,18 +179,24 @@
         accept.textContent = 'Ответить';
         accept.onclick = async () => {
           accept.disabled = true;
+          let stream = null;
+          let pc = null;
           try {
-            const stream = await mic();
-            const pc = makePeer(stream);
+            stream = await mic();
+            pc = makePeer(stream);
             await pc.setRemoteDescription({ type: 'offer', sdp: item.call.offer });
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             await waitForIce(pc);
             await account().callAnswer(item.call.id, pc.localDescription.sdp);
             current = { id: item.call.id, peer, role: 'callee', pc, localStream: stream, status: 'active', answered: true };
+            stream = null;
+            pc = null;
             trackStatus(item.call.id);
             showActive(peer, 'Звонок активен');
           } catch (err) {
+            try { if (pc) pc.close(); } catch (_) { /* noop */ }
+            try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (_) { /* noop */ }
             warn(err);
             if (xmb() && xmb().showToast) xmb().showToast('Звонок', (err && err.message) || 'Не удалось ответить', 'message');
           }

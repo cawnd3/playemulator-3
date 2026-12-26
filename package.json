@@ -1,6 +1,6 @@
 {
   "name": "playemulator-3",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Unofficial PlayEmulator 3 XrossMediaBar desktop experience",
   "main": "main.js",
   "author": "cawnd3",
@@ -30,6 +30,7 @@
       "main.js",
       "library.js",
       "updates.js",
+      "steam-achievements.js",
       "preload.js",
       "server/**/*",
       "!server/data/**/*",

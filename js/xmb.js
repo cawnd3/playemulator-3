@@ -50,6 +50,7 @@
   }
 
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function escAttr(v){ return String(v || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function curCat(){ return D.categories[state.cat]; }
   function curItem(){ const c=curCat(); return c.items[state.itemIndex[state.cat]||0]; }
 
@@ -237,7 +238,7 @@
       el.dataset.index = i;
       const artUrl = item.iconUrl || item.coverUrl || '';
       const iconHtml = artUrl
-        ? `<span class="item-icon-wrap"><img class="xmb-cover" src="${artUrl}" alt="" loading="lazy" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend', \`${icon(item.icon || 'gamepad','xmb-svg item-svg')}\`)"></span>`
+        ? `<span class="item-icon-wrap"><img class="xmb-cover" src="${escAttr(artUrl)}" alt="" loading="lazy"></span>`
         : `<span class="item-icon-wrap">${icon(item.icon || 'gamepad','xmb-svg item-svg')}</span>`;
       el.innerHTML = `
         ${iconHtml}
@@ -245,6 +246,14 @@
           <span class="item-label"></span>
           <span class="item-sub"></span>
         </span>`;
+      if (artUrl) {
+        const img = el.querySelector('.xmb-cover');
+        img.addEventListener('error', () => {
+          img.remove();
+          const wrap = el.querySelector('.item-icon-wrap');
+          if (wrap) wrap.insertAdjacentHTML('beforeend', icon(item.icon || 'gamepad','xmb-svg item-svg'));
+        }, { once: true });
+      }
       const T = global.XMBI18n ? global.XMBI18n.t.bind(global.XMBI18n) : (s)=>s;
       el.querySelector('.item-label').textContent = T(item.label);
       el.querySelector('.item-sub').textContent = item.sub ? T(item.sub) : '';
@@ -326,7 +335,7 @@
       ? ['#6fa8ff','#0b1a30','#dcecff', item.card || item.label]
       : ['#6fa8ff','#0b1a30','#dcecff', item && item.card ? item.card : 'GAME'];
     const artStyle = custom
-      ? `background-image:linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.72)), url('${item.posterUrl}');background-size:cover;background-position:center;`
+      ? `background-image:linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.72)), url('${escAttr(item.posterUrl).replace(/\)/g,'%29')}');background-size:cover;background-position:center;`
       : '';
     dom.takeoverDisc.innerHTML = `<div class="disc-cover ${custom ? 'has-art' : ''}" style="--c1:${p[0]};--c2:${p[1]};--c3:${p[2]};${artStyle}">
       <div class="disc-spine"></div>
@@ -346,7 +355,7 @@
       const art = item.heroUrl || item.coverUrl;
       ctx.clearRect(0, 0, w, h);
       dom.takeoverArt.style.background =
-        `linear-gradient(180deg, rgba(2,6,16,0.12), rgba(2,6,16,0.58)), url("${art}") center/cover no-repeat`;
+        `linear-gradient(180deg, rgba(2,6,16,0.12), rgba(2,6,16,0.58)), url("${escAttr(art)}") center/cover no-repeat`;
       return;
     }
 
