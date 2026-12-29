@@ -11,6 +11,7 @@
     "site": "node server/account-server.js",
     "site:sync": "node scripts/sync-site-downloads.js",
     "site:deploy": "wrangler deploy",
+    "publish:app": "node scripts/publish-app-update.js",
     "db:init": "wrangler d1 execute playemulator-3 --remote --file worker/schema.sql",
     "dist": "electron-builder --win",
     "pack": "electron-builder --dir"

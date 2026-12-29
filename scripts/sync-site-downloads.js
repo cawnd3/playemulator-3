@@ -1,4 +1,4 @@
-/* Publish the latest Windows builds to the site manifest and local download folder. */
+/* Publish the latest Windows builds to the in-app System Update manifest and local download folder. */
 'use strict';
 
 const fs = require('fs');
@@ -7,8 +7,12 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const repo = process.env.PE3_REPO || 'cawnd3/playemulator-3';
-const tag = 'v' + pkg.version;
-const releaseBase = `https://github.com/${repo}/releases/download/${tag}/`;
+// Fixed update-channel assets on an existing release; replaced in place by
+// scripts/publish-app-update.js so no new GitHub releases are published.
+const channelTag = process.env.PE3_UPDATE_TAG || 'v1.0.14';
+const releaseBase = `https://github.com/${repo}/releases/download/${channelTag}/`;
+const setupAsset = 'PlayEmulator-3-Setup.exe';
+const portableAsset = 'PlayEmulator-3-Portable.exe';
 
 const artifactDir = path.join(root, 'site', 'downloads');
 const manifestDir = path.join(root, 'site', 'public', 'downloads');
@@ -22,7 +26,7 @@ const artifacts = {
 
 for (const target of [artifactDir, manifestDir]) fs.mkdirSync(target, { recursive: true });
 
-const icons = {
+const sizes = {
   setupSize: 0,
   portableSize: 0,
 };
@@ -36,7 +40,7 @@ for (const [kind, source] of Object.entries(artifacts)) {
   const target = path.join(artifactDir, path.basename(source));
   fs.copyFileSync(source, target);
   const size = fs.statSync(target).size;
-  icons[kind + 'Size'] = size;
+  sizes[kind + 'Size'] = size;
   console.log(`Copied ${path.basename(target)} (${(size / 1024 / 1024).toFixed(1)} MB)`);
 }
 
@@ -48,13 +52,13 @@ const manifest = {
   published: new Date().toISOString().slice(0, 10),
   title: previous.title || 'PlayEmulator 3',
   notes: previous.notes || `Обновление PlayEmulator 3 ${pkg.version}.`,
-  setup: releaseBase + path.basename(artifacts.setup),
-  portable: releaseBase + path.basename(artifacts.portable),
-  setupSize: icons.setupSize,
-  portableSize: icons.portableSize,
+  setup: releaseBase + setupAsset,
+  portable: releaseBase + portableAsset,
+  setupSize: sizes.setupSize,
+  portableSize: sizes.portableSize,
 };
 const serialized = JSON.stringify(manifest, null, 2) + '\n';
 fs.writeFileSync(manifestFile, serialized, 'utf8');
 fs.writeFileSync(appManifestFile, serialized, 'utf8');
 console.log(`Updated ${path.relative(root, manifestFile)} and app-update.json for version ${pkg.version}`);
-console.log(`Release downloads: ${releaseBase}`);
+console.log(`In-app update channel: ${releaseBase}`);
