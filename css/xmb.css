@@ -1246,3 +1246,33 @@ kbd {
   :root { --cat-top: 32%; --item-top: 46%; }
   .pc-legend { bottom: 10px; padding: 6px 12px; }
 }
+
+/* ---------- Official Channel One in-app broadcast ---------- */
+.ps-modal.channel-one-modal {
+  position: fixed; inset: 0;
+  width: 100vw; height: 100vh; max-height: none;
+  background: transparent; border: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  animation: none;
+}
+.ps-modal.channel-one-modal::before,
+.ps-modal.channel-one-modal::after { display: none; }
+.ps-modal.channel-one-modal .modal-head { display: none; }
+.ps-modal.channel-one-modal .modal-body {
+  padding: 0; overflow: hidden; display: flex; flex-direction: column;
+}
+.channel-one-bar {
+  height: 56px; flex: 0 0 56px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 22px;
+  background: rgba(6, 9, 18, 0.94);
+  border-bottom: 1px solid rgba(255,255,255,0.16);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+.channel-one-bar .co-logo { width: 22px; height: 30px; flex: 0 0 22px; display: grid; place-items: center; }
+.channel-one-bar .co-logo svg { width: 100%; height: 100%; display: block; }
+.channel-one-bar .co-title { font-size: 15px; font-weight: 400; color: #fff; white-space: nowrap; }
+.channel-one-bar .co-live { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #ff5e6c; white-space: nowrap; }
+.channel-one-bar .co-live i { width: 8px; height: 8px; border-radius: 50%; background: #e53947; box-shadow: 0 0 10px #e53947; }
+.channel-one-bar .co-note { flex: 1; font-size: 11px; color: rgba(255,255,255,0.5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-one-bar .ps-btn { padding: 7px 14px; font-size: 12px; white-space: nowrap; }

@@ -61,7 +61,8 @@
   /* ---------- Native helpers ---------- */
   function nativeToast(payload) {
     if (!payload || !global.XMB || typeof global.XMB.showToast !== 'function') return;
-    global.XMB.showToast(payload.title || 'PlayEmulator 3', payload.text || '', payload.icon || 'info');
+    const T = global.XMBI18n ? global.XMBI18n.t.bind(global.XMBI18n) : (s) => s;
+    global.XMB.showToast(T(payload.title || 'PlayEmulator 3'), T(payload.text || ''), payload.icon || 'info');
   }
 
   function installNativeShortcuts() {

@@ -10,6 +10,13 @@
 
   const categories = [
     {
+      id: 'channelOne', label: 'Первый канал', icon: 'channelOne',
+      items: [
+        it('channelOneLive', 'Первый канал · Прямой эфир', 'Официальная трансляция 1tv.ru в PlayEmulator 3', 'channelOne', 'channelOneLive'),
+        it('channelOneSite', 'Открыть 1tv.ru', 'Официальный сайт Первого канала во внешнем браузере', 'browser', 'channelOneExternal')
+      ]
+    },
+    {
       id: 'users', label: 'Users', icon: 'users',
       items: [
         it('power', 'Turn Off System', 'Shut down the PlayEmulator 3 system', 'power', 'shutdown'),

@@ -39,8 +39,8 @@
     customBackgroundUrl: '',
     music: { playing: false, index: 0 },
   };
-  // start on Users like PlayEmulator 3
-  state.cat = 0;
+  // start on Users (index 1) like PlayEmulator 3; Channel One is the first category
+  state.cat = 1;
 
   const dom = {};
   function cacheDom() {
@@ -535,7 +535,7 @@
     dom.modalRoot.classList.add('open');
     dom.modalRoot.innerHTML = '';
     const modal = document.createElement('div');
-    modal.className = `ps-modal ${opts.wide?'wide':''} ${opts.narrow?'narrow':''}`.trim();
+    modal.className = `ps-modal ${opts.wide?'wide':''} ${opts.narrow?'narrow':''} ${opts.className||''}`.trim();
     modal.innerHTML = `
       <div class="modal-head">
         <span class="modal-icon">${icon(opts.icon||'info')}</span>
@@ -560,10 +560,14 @@
   }
   function modalBgClose(e) { if (e.target === dom.modalRoot) { closeModal(); Audio.back(); } }
   function closeModal() {
+    const prev = state.modal;
     state.modal = null;
     dom.modalRoot.classList.remove('open');
     dom.modalRoot.innerHTML = '';
     dom.modalRoot.removeEventListener('click', modalBgClose);
+    if (prev && typeof prev.onClose === 'function') {
+      try { prev.onClose(); } catch (_) { /* non-fatal */ }
+    }
   }
 
   /* ---------- Boot ---------- */
