@@ -988,11 +988,35 @@
     api.openModal({
       title: "What's New", icon: 'news',
       render(body, foot) {
-        body.innerHTML = `<div class="list-row"><span class="row-icon">${icon('update')}</span><div class="row-main"><div class="row-title">System Software 4.91</div><div class="row-sub">Your PlayEmulator 3 system is up to date.</div></div></div>
+        const info = global.XMBUpdates && global.XMBUpdates.getLatest();
+        const current = (info && info.currentVersion) || '';
+        body.innerHTML = `<div class="list-row"><span class="row-icon">${icon('update')}</span><div class="row-main"><div class="row-title"></div><div class="row-sub"></div></div></div>
           <div class="list-row"><span class="row-icon">${icon('friends')}</span><div class="row-main"><div class="row-title">Friend Codes</div><div class="row-sub">Add friends with a 10-character code instead of a username.</div></div></div>
           <div class="list-row"><span class="row-icon">${icon('gamepad')}</span><div class="row-main"><div class="row-title">Real Game Library</div><div class="row-sub">Only installed Steam games and games you add yourself are shown.</div></div></div>`;
-        foot.append(el('button','ps-btn primary','Close'));
-        foot.lastChild.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+        const titleEl = body.querySelector('.row-title');
+        const subEl = body.querySelector('.row-sub');
+        titleEl.textContent = current ? `PlayEmulator 3 ${current}` : 'PlayEmulator 3';
+        subEl.textContent = info && info.available
+          ? `Update ${info.version} is available in System Update.`
+          : 'Use System Update to check for the latest version.';
+
+        const updateBtn = el('button', 'ps-btn', 'System Update');
+        updateBtn.onclick = () => {
+          api.Audio.confirm();
+          if (global.XMBApps && typeof global.XMBApps.openSystemUpdate === 'function') {
+            global.XMBApps.openSystemUpdate(api);
+          }
+        };
+        const close = el('button','ps-btn primary','Close');
+        close.onclick=()=>{ api.closeModal(); api.Audio.back(); };
+        foot.append(updateBtn, close);
+
+        if (global.electronXMB && typeof global.electronXMB.getInfo === 'function' && !current) {
+          Promise.resolve(global.electronXMB.getInfo()).then(res => {
+            if (!body.isConnected || !res || !res.version) return;
+            titleEl.textContent = `PlayEmulator 3 ${res.version}`;
+          }).catch(() => {});
+        }
       }
     });
   }

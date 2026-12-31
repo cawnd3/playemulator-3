@@ -56,20 +56,24 @@
     steamState = data;
   }
 
+  function releaseActiveMedia() {
+    if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
+    if (activeMedia) {
+      try {
+        activeMedia.pause();
+        activeMedia.removeAttribute('src');
+        if (activeMedia.load) activeMedia.load();
+      } catch (_) { /* already detached */ }
+      activeMedia = null;
+    }
+  }
+
   function patchClose(api) {
     if (!api || api.__mediaClosePatched) return;
     api.__mediaClosePatched = true;
     const original = api.closeModal;
     api.closeModal = function () {
-      if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
-      if (activeMedia) {
-        try {
-          activeMedia.pause();
-          activeMedia.removeAttribute('src');
-          if (activeMedia.load) activeMedia.load();
-        } catch (_) { /* already detached */ }
-        activeMedia = null;
-      }
+      releaseActiveMedia();
       return original.apply(api, arguments);
     };
   }
@@ -163,9 +167,9 @@
         img.alt = file.name;
         img.loading = 'lazy';
         img.addEventListener('error', () => {
-          img.className = 'media-thumb icon-thumb';
-          img.removeAttribute('src');
-          img.textContent = cfg.glyph;
+          const fallback = $('div', 'media-thumb icon-thumb');
+          fallback.textContent = cfg.glyph;
+          img.replaceWith(fallback);
         });
         card.append(img);
         const body = $('div', 'media-card-body');
@@ -238,11 +242,9 @@
       icon: KINDS[kind].icon,
       wide: true,
       noFoot: true,
+      onClose: () => releaseActiveMedia(),
       render(body) {
-        if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
-        if (activeMedia) {
-          try { activeMedia.pause(); activeMedia.removeAttribute('src'); } catch (_) {}
-        }
+        releaseActiveMedia();
 
         const stage = $('div', 'media-stage');
         let media;

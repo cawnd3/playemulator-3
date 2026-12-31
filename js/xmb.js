@@ -229,7 +229,11 @@
   let itemEls = [];
   function renderItems(animate=true) {
     const cat = curCat();
-    const sel = state.itemIndex[state.cat] || 0;
+    // Category lists can shrink (e.g. removing a local game) while an item is selected.
+    // Clamp the index so keyboard/gamepad navigation never soft-locks out of bounds.
+    const maxIndex = Math.max(0, cat.items.length - 1);
+    state.itemIndex[state.cat] = clamp(state.itemIndex[state.cat] || 0, 0, maxIndex);
+    const sel = state.itemIndex[state.cat];
     dom.items.innerHTML = '';
     itemEls = cat.items.map((item, i) => {
       const el = document.createElement('button');
@@ -571,10 +575,17 @@
   }
 
   /* ---------- Boot ---------- */
+  function updateBootScale() {
+    if (!dom.boot) return;
+    const scale = Math.max(window.innerWidth / 1920, window.innerHeight / 1080) || 1;
+    dom.boot.style.setProperty('--ny-scale', scale.toFixed(4));
+  }
   function showBoot() {
     state.bootPhase = 'warning';
     dom.boot.dataset.phase = 'warning';
+    dom.boot.classList.remove('ny-boot-running');
     dom.boot.style.display = 'grid';
+    updateBootScale();
     dom.xmb.style.visibility = 'hidden';
     dom.xmb.style.opacity = '0';
   }
@@ -602,8 +613,11 @@
 
   function startColdboot() {
     if (state.bootPhase === 'coldboot' || state.booted) return;
+    updateBootScale();
     state.bootPhase = 'coldboot';
     dom.boot.dataset.phase = 'coldboot';
+    // Starts the New Year sleigh flight and the subsequent logo reveal.
+    dom.boot.classList.add('ny-boot-running');
     playBootSound();
     setTimeout(() => { if (state.bootPhase === 'coldboot') finishBoot(); }, 6200);
   }
@@ -654,7 +668,12 @@
       return; // game handles its own keys
     }
     if (state.modal) {
-      if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); closeModal(); Audio.back(); }
+      const target = e.target;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' || target.isContentEditable);
+      if (k === 'Escape' || (k === 'Backspace' && !typing)) {
+        e.preventDefault(); closeModal(); Audio.back();
+      }
       return;
     }
     if (state.drawer) {
@@ -714,7 +733,7 @@
 
     setInterval(tickClock, 1000);
     setInterval(applyTheme, 60000); // day/night drift
-    window.addEventListener('resize', () => { layoutCategories(false); layoutItems(false); if (state.takeoverKey) renderTakeoverArt(state.takeoverKey, state.takeoverItem); });
+    window.addEventListener('resize', () => { updateBootScale(); layoutCategories(false); layoutItems(false); if (state.takeoverKey) renderTakeoverArt(state.takeoverKey, state.takeoverItem); });
     window.addEventListener('pe3:languagechange', () => { renderCategories(false); renderItems(false); renderStatus(); });
 
     // expose

@@ -84,7 +84,7 @@
     }
 
     if (global.XMBUpdates) global.XMBUpdates.start();
-    if (global.XMBCalls) global.XMBCalls.start();
+    if (global.XMBCalls) global.XMBCalls.startIncomingPolling();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

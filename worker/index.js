@@ -660,3 +660,5 @@ export default {
 // 1.0.14 update channel
 
 // 1.0.14 in-app update channel
+
+// 1.0.15 update channel

@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#000000">
   <title>PlayEmulator 3 — XrossMediaBar</title>
   <link rel="stylesheet" href="css/xmb.css">
+  <link rel="stylesheet" href="css/boot.css">
   <link rel="stylesheet" href="css/media.css">
 </head>
 <body>
@@ -45,6 +46,180 @@
   </div>
 
   <div id="boot" class="boot" data-phase="warning">
+    <!-- Shared New Year winter scene: moon, sparkling stars, snowy town, sleigh flight -->
+    <div class="ny-boot-stage" aria-hidden="true">
+      <svg class="ny-boot-scene" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="nySkyGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#020817"/>
+            <stop offset="0.45" stop-color="#061532"/>
+            <stop offset="0.78" stop-color="#0b2044"/>
+            <stop offset="1" stop-color="#102748"/>
+          </linearGradient>
+          <radialGradient id="nyMoonHalo">
+            <stop offset="0" stop-color="#fff3cf" stop-opacity="0.52"/>
+            <stop offset="0.42" stop-color="#cfe2ff" stop-opacity="0.20"/>
+            <stop offset="1" stop-color="#8fb8ff" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="nyMoonFace" cx="38%" cy="34%" r="70%">
+            <stop offset="0" stop-color="#fffef4"/>
+            <stop offset="0.72" stop-color="#fff4d6"/>
+            <stop offset="1" stop-color="#e6d6b4"/>
+          </radialGradient>
+          <radialGradient id="nyWinGlow">
+            <stop offset="0" stop-color="#ffd27a" stop-opacity="0.60"/>
+            <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="nySnowGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#c4daf2"/>
+            <stop offset="0.35" stop-color="#93b2d6"/>
+            <stop offset="1" stop-color="#486791"/>
+          </linearGradient>
+          <linearGradient id="nySparkGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffe9a8" stop-opacity="0"/>
+            <stop offset="0.55" stop-color="#ffcf72" stop-opacity="0.85"/>
+            <stop offset="1" stop-color="#fff8dc" stop-opacity="1"/>
+          </linearGradient>
+
+          <g id="nyPine">
+            <rect x="46" y="176" width="8" height="44" fill="#050b18"/>
+            <path d="M50,60 L8,185 L92,185 Z" fill="#081426"/>
+            <path d="M50,25 L16,135 L84,135 Z" fill="#09172c"/>
+            <path d="M50,0 L24,90 L76,90 Z" fill="#0b1a32"/>
+            <path d="M50,0 L34,48 L50,40 L66,48 Z" fill="#dfeeff" opacity="0.82"/>
+            <path d="M50,25 L28,88 L45,78 L58,86 L72,88 Z" fill="#d4e8ff" opacity="0.72"/>
+            <path d="M50,60 L20,138 L42,126 L58,134 L80,138 Z" fill="#c8e0fb" opacity="0.64"/>
+          </g>
+
+          <g id="nyHouseA">
+            <rect x="22" y="62" width="126" height="98" fill="#0a172d"/>
+            <polygon points="10,66 85,12 160,66" fill="#071226"/>
+            <polygon points="10,66 85,12 160,66 148,66 85,24 22,66" fill="#dcecff" opacity="0.88"/>
+            <rect x="118" y="26" width="18" height="34" fill="#071226"/>
+            <rect x="116" y="24" width="22" height="6" rx="2" fill="#e4f2ff" opacity="0.9"/>
+            <circle class="ny-window-glow" cx="52" cy="97" r="30" fill="url(#nyWinGlow)"/>
+            <circle class="ny-window-glow" cx="118" cy="97" r="30" fill="url(#nyWinGlow)"/>
+            <rect class="ny-window" x="39" y="84" width="26" height="26" rx="2" fill="#ffd384"/>
+            <rect class="ny-window" x="105" y="84" width="26" height="26" rx="2" fill="#ffd384"/>
+            <path d="M52,84 V110 M39,97 H65 M118,84 V110 M105,97 H131" stroke="#6b4a22" stroke-width="2" opacity="0.65"/>
+            <rect x="74" y="112" width="24" height="48" fill="#060e1e"/>
+            <circle cx="92" cy="136" r="2" fill="#ffd384"/>
+          </g>
+
+          <g id="nyHouseB">
+            <rect x="18" y="52" width="104" height="138" fill="#0b1931"/>
+            <polygon points="6,56 70,6 134,56" fill="#081428"/>
+            <polygon points="6,56 70,6 134,56 122,56 70,18 18,56" fill="#dcecff" opacity="0.88"/>
+            <circle class="ny-window-glow" cx="46" cy="85" r="24" fill="url(#nyWinGlow)"/>
+            <circle class="ny-window-glow" cx="94" cy="85" r="24" fill="url(#nyWinGlow)"/>
+            <rect class="ny-window" x="36" y="74" width="20" height="22" rx="2" fill="#ffd384"/>
+            <rect class="ny-window" x="84" y="74" width="20" height="22" rx="2" fill="#ffd384"/>
+            <circle class="ny-window-glow" cx="46" cy="133" r="24" fill="url(#nyWinGlow)"/>
+            <rect class="ny-window" x="36" y="122" width="20" height="22" rx="2" fill="#ffd384"/>
+            <path d="M46,74 V96 M36,85 H56 M94,74 V96 M84,85 H104 M46,122 V144 M36,133 H56" stroke="#6b4a22" stroke-width="2" opacity="0.65"/>
+            <rect x="78" y="122" width="26" height="68" fill="#060e1e"/>
+            <circle cx="98" cy="156" r="2" fill="#ffd384"/>
+          </g>
+        </defs>
+
+        <rect width="1920" height="1080" fill="url(#nySkyGrad)"/>
+
+        <!-- Full moon -->
+        <circle cx="960" cy="300" r="330" fill="url(#nyMoonHalo)"/>
+        <circle cx="960" cy="300" r="168" fill="url(#nyMoonFace)"/>
+        <circle cx="960" cy="300" r="150" fill="#fffbe8" opacity="0.65"/>
+        <circle cx="908" cy="256" r="24" fill="#d9c9a8" opacity="0.24"/>
+        <circle cx="1016" cy="332" r="34" fill="#d9c9a8" opacity="0.20"/>
+        <circle cx="928" cy="368" r="15" fill="#d9c9a8" opacity="0.22"/>
+        <circle cx="1004" cy="232" r="12" fill="#d9c9a8" opacity="0.18"/>
+
+        <!-- Spark trail following the sleigh arc -->
+        <path class="ny-spark-glow" pathLength="1000" d="M -300 640 Q 960 -40 2220 600"
+          fill="none" stroke="#ffd27a" stroke-width="16" stroke-linecap="round" opacity="0"/>
+        <path class="ny-spark-line" pathLength="1000" d="M -300 640 Q 960 -40 2220 600"
+          fill="none" stroke="url(#nySparkGrad)" stroke-width="3.5" stroke-linecap="round" opacity="0"/>
+        <g class="ny-spark-stars" fill="#fff4ce">
+          <circle cx="620" cy="352" r="2.6"/><circle cx="740" cy="312" r="3.2"/>
+          <circle cx="850" cy="292" r="2.2"/><circle cx="1060" cy="290" r="3"/>
+          <circle cx="1180" cy="312" r="2.4"/><circle cx="1320" cy="350" r="2.8"/>
+        </g>
+
+        <!-- Distant snowy hills -->
+        <path d="M0,880 Q240,820 480,865 T960,845 T1440,860 T1920,835 L1920,1080 L0,1080Z" fill="#0d1e3c"/>
+
+        <!-- Back row of fir trees -->
+        <g opacity="0.88">
+          <use href="#nyPine" transform="translate(-20,690) scale(0.85)"/>
+          <use href="#nyPine" transform="translate(120,700) scale(0.72)"/>
+          <use href="#nyPine" transform="translate(250,680) scale(0.90)"/>
+          <use href="#nyPine" transform="translate(430,700) scale(0.76)"/>
+          <use href="#nyPine" transform="translate(570,685) scale(0.86)"/>
+          <use href="#nyPine" transform="translate(720,700) scale(0.74)"/>
+          <use href="#nyPine" transform="translate(860,685) scale(0.88)"/>
+          <use href="#nyPine" transform="translate(1040,695) scale(0.78)"/>
+          <use href="#nyPine" transform="translate(1200,680) scale(0.90)"/>
+          <use href="#nyPine" transform="translate(1370,700) scale(0.76)"/>
+          <use href="#nyPine" transform="translate(1520,685) scale(0.86)"/>
+          <use href="#nyPine" transform="translate(1690,695) scale(0.80)"/>
+          <use href="#nyPine" transform="translate(1840,680) scale(0.88)"/>
+        </g>
+
+        <!-- Winter town houses with warm window light -->
+        <use href="#nyHouseA" transform="translate(120,800)"/>
+        <use href="#nyHouseB" transform="translate(330,770)"/>
+        <use href="#nyHouseA" transform="translate(510,800) scale(0.9)"/>
+        <use href="#nyHouseB" transform="translate(700,770) scale(1.05)"/>
+        <use href="#nyHouseA" transform="translate(890,800) scale(1.05)"/>
+        <use href="#nyHouseB" transform="translate(1110,770) scale(0.95)"/>
+        <use href="#nyHouseA" transform="translate(1280,800)"/>
+        <use href="#nyHouseB" transform="translate(1490,770)"/>
+        <use href="#nyHouseA" transform="translate(1660,800) scale(0.95)"/>
+
+        <!-- Foreground snow and fir trees -->
+        <path d="M0,940 Q220,915 440,948 T880,940 T1320,952 T1760,938 T1920,948 L1920,1080 L0,1080Z" fill="url(#nySnowGrad)"/>
+        <g opacity="0.95">
+          <use href="#nyPine" transform="translate(-40,760) scale(1.12)"/>
+          <use href="#nyPine" transform="translate(292,780) scale(1.0)"/>
+          <use href="#nyPine" transform="translate(660,770) scale(1.06)"/>
+          <use href="#nyPine" transform="translate(1072,782) scale(1.02)"/>
+          <use href="#nyPine" transform="translate(1458,775) scale(1.08)"/>
+          <use href="#nyPine" transform="translate(1830,760) scale(1.14)"/>
+        </g>
+        <path d="M0,1010 Q320,980 640,1018 T1280,1008 T1920,1020 L1920,1080 L0,1080Z" fill="#9cbbe0" opacity="0.32"/>
+      </svg>
+
+      <!-- Ded Moroz sleigh and reindeer silhouette -->
+      <div class="ny-sleigh">
+        <svg viewBox="0 0 480 140" aria-hidden="true">
+          <defs>
+            <g id="nyDeer">
+              <path d="M8,66 C16,56 40,54 52,62 L58,56 L64,42 L70,42 L67,60 L76,66 L74,74 L56,74 L52,92 L46,92 L48,76 L28,76 L24,94 L18,94 L20,76 L8,80 Z" fill="#060d1d"/>
+              <path d="M52,62 L60,46 L72,40 L78,46 L66,54 L58,66 Z" fill="#060d1d"/>
+              <path d="M64,42 L60,24 M60,32 L50,22 M61,34 L71,24 M70,40 L76,28" stroke="#060d1d" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+              <path d="M14,72 L6,86" stroke="#060d1d" stroke-width="4" stroke-linecap="round"/>
+            </g>
+          </defs>
+          <path d="M172,84 L298,84 M172,84 L362,80 M172,84 L428,76" stroke="#0b172e" stroke-width="2" fill="none"/>
+          <path d="M28,106 Q40,114 62,108 L172,108 Q188,108 184,94" stroke="#060d1d" stroke-width="5" stroke-linecap="round" fill="none"/>
+          <path d="M36,44 L46,44 L52,80 L142,80 L158,52 L172,52 L178,98 L152,98 L144,88 L64,88 L54,102 L36,102 L32,96 L44,96 Z" fill="#060d1d"/>
+          <path d="M58,80 Q50,52 70,48 Q90,46 94,80 Z" fill="#060d1d"/>
+          <path d="M102,82 C100,58 112,44 128,44 C144,44 154,58 152,82 Z" fill="#060d1d"/>
+          <circle cx="128" cy="38" r="11" fill="#060d1d"/>
+          <path d="M116,30 L128,8 L140,30 Z" fill="#060d1d"/>
+          <circle cx="140" cy="8" r="4.5" fill="#060d1d"/>
+          <path d="M120,42 Q128,58 136,42 Z" fill="#060d1d"/>
+          <use href="#nyDeer" transform="translate(292,6)"/>
+          <use href="#nyDeer" transform="translate(358,2)"/>
+          <use href="#nyDeer" transform="translate(424,-2)"/>
+          <circle class="ny-rudolph" cx="502" cy="44" r="3.8" fill="#ff6b55"/>
+          <path d="M46,44 L52,80 M158,52 L172,52 M116,30 L128,8" stroke="#ffd98a" stroke-opacity="0.4" stroke-width="1.5" fill="none"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="ny-boot-nightsky" aria-hidden="true"></div>
+    <div class="ny-boot-snow ny-boot-snow-far" aria-hidden="true"></div>
+
     <section class="boot-screen boot-warning">
       <div class="warning-inner">
         <div class="warning-mark">⚠</div>
@@ -56,14 +231,11 @@
         <div id="startHint" class="start-hint">PRESS ANY KEY OR CLICK TO CONTINUE</div>
       </div>
     </section>
+
     <section class="boot-screen boot-coldboot">
       <div class="coldboot-vignette"></div>
       <div class="coldboot-particles"></div>
-      <div class="coldboot-ignition"></div>
       <div class="coldboot-aura"></div>
-      <div class="coldboot-ribbon coldboot-ribbon-back"></div>
-      <div class="coldboot-ribbon coldboot-ribbon-main"></div>
-      <div class="coldboot-ribbon coldboot-ribbon-front"></div>
       <div class="ps-logo-aura"></div>
       <div class="ps-logo-stage">
         <div class="ps-logo" aria-label="PlayEmulator 3">
@@ -76,11 +248,15 @@
       <div class="coldboot-frame" aria-hidden="true">
         <span class="cf-corner cf-tl"></span><span class="cf-corner cf-tr"></span>
         <span class="cf-corner cf-bl"></span><span class="cf-corner cf-br"></span>
-        <span class="cf-status">SYSTEM STARTUP</span>
+        <span class="cf-status">NEW YEAR 2027 · SYSTEM STARTUP</span>
       </div>
-      <div class="coldboot-bar"><span></span></div>
       <div class="coldboot-skip">PRESS <kbd>SPACE</kbd> OR CLICK TO SKIP</div>
     </section>
+
+    <div class="ny-boot-snow ny-boot-snow-near" aria-hidden="true"></div>
+    <div class="ny-boot-caption">С НАСТУПАЮЩИМ 2027 ГОДОМ!</div>
+    <div class="coldboot-bar"><span></span></div>
+    <div id="bootCountdown" class="ny-boot-countdown" aria-label="New Year countdown"></div>
   </div>
 
   <div id="xmb" class="xmb" aria-hidden="true">

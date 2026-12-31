@@ -1,0 +1,401 @@
+/* ============================================================
+   boot.css — New Year 2027 winter startup sequence for PlayEmulator 3
+   Night sky, full moon, snowy town with warm windows, Ded Moroz
+   sleigh flight across the moon, then the PlayEmulator 3 logo.
+   ============================================================ */
+
+.boot {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; place-items: center;
+  background: #020612;
+  overflow: hidden;
+  transition: opacity 0.8s ease;
+}
+.boot.hide { opacity: 0; pointer-events: none; }
+.boot-screen {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.6s ease;
+  overflow: hidden;
+}
+.boot[data-phase="warning"] .boot-warning,
+.boot[data-phase="coldboot"] .boot-coldboot { opacity: 1; pointer-events: auto; }
+.boot-warning, .boot-coldboot { background: transparent; }
+.boot[data-phase="warning"] .ny-boot-stage { filter: brightness(0.70); }
+
+/* ---------- Shared winter scene (scaled to cover any screen) ---------- */
+.ny-boot-stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1920px; height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--ny-scale, 1));
+  transform-origin: center center;
+  pointer-events: none;
+  overflow: visible;
+}
+.ny-boot-scene { display: block; width: 1920px; height: 1080px; }
+.ny-window, .ny-window-glow {
+  animation: nyWindowFlicker 4.6s ease-in-out infinite alternate;
+}
+@keyframes nyWindowFlicker { from { opacity: 0.78; } to { opacity: 1; } }
+
+.ny-spark-stars circle {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.boot.ny-boot-running .ny-spark-stars circle {
+  animation: nySparkle 0.75s ease-in-out infinite;
+}
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(1) { animation-delay: 0.85s; }
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(2) { animation-delay: 1.15s; }
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(3) { animation-delay: 1.45s; }
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(4) { animation-delay: 1.75s; }
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(5) { animation-delay: 2.05s; }
+.boot.ny-boot-running .ny-spark-stars circle:nth-child(6) { animation-delay: 2.35s; }
+@keyframes nySparkle {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+
+.ny-sleigh {
+  position: absolute; left: 0; top: 0;
+  width: 480px; height: 140px;
+  opacity: 0;
+  offset-path: path('M -300 640 Q 960 -40 2220 600');
+  offset-rotate: auto;
+  offset-anchor: center;
+  filter: drop-shadow(0 0 10px rgba(255, 210, 130, 0.30));
+}
+.ny-sleigh svg { display: block; width: 100%; height: 100%; }
+.boot.ny-boot-running .ny-sleigh {
+  opacity: 1;
+  animation: nySleighFlight 3.2s linear 0.25s forwards;
+}
+@keyframes nySleighFlight {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+.boot.ny-boot-running .ny-rudolph {
+  animation: nyNoseGlow 0.6s ease-in-out infinite alternate;
+}
+@keyframes nyNoseGlow { from { opacity: 0.65; } to { opacity: 1; } }
+
+.ny-spark-glow, .ny-spark-line {
+  stroke-dasharray: 70 1000;
+  stroke-dashoffset: 70;
+  opacity: 0;
+}
+.boot.ny-boot-running .ny-spark-glow {
+  animation: nySparkGlowTrail 3.2s linear 0.25s forwards;
+}
+.boot.ny-boot-running .ny-spark-line {
+  animation: nySparkTrail 3.2s linear 0.25s forwards;
+}
+@keyframes nySparkTrail {
+  0% { stroke-dashoffset: 70; opacity: 0.9; }
+  85% { opacity: 0.75; }
+  100% { stroke-dashoffset: -930; opacity: 0; }
+}
+@keyframes nySparkGlowTrail {
+  0% { stroke-dashoffset: 70; opacity: 0.30; }
+  85% { opacity: 0.18; }
+  100% { stroke-dashoffset: -930; opacity: 0; }
+}
+
+/* ---------- Twinkling stars and gently falling snow ---------- */
+.ny-boot-nightsky {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(1.5px 1.5px at 8% 14%, rgba(255,246,220,0.85), transparent 60%),
+    radial-gradient(1px 1px at 19% 32%, rgba(220,240,255,0.75), transparent 60%),
+    radial-gradient(2px 2px at 31% 11%, rgba(255,225,160,0.8), transparent 60%),
+    radial-gradient(1px 1px at 44% 26%, rgba(255,255,255,0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 57% 9%, rgba(255,240,200,0.8), transparent 60%),
+    radial-gradient(1px 1px at 69% 28%, rgba(200,230,255,0.75), transparent 60%),
+    radial-gradient(2px 2px at 81% 16%, rgba(255,220,150,0.85), transparent 60%),
+    radial-gradient(1px 1px at 93% 34%, rgba(255,255,255,0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 13% 52%, rgba(220,240,255,0.6), transparent 60%),
+    radial-gradient(1px 1px at 88% 56%, rgba(255,235,190,0.65), transparent 60%);
+  background-size: 780px 620px;
+  opacity: 0.7;
+  animation: nyStarTwinkle 5.5s ease-in-out infinite alternate;
+}
+@keyframes nyStarTwinkle { from { opacity: 0.42; } to { opacity: 0.85; } }
+
+.ny-boot-snow {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+}
+.ny-boot-snow::before {
+  content: '';
+  position: absolute; left: 0; right: 0; top: 0;
+  height: calc(100% + 560px);
+  background-repeat: repeat;
+  will-change: transform;
+}
+.ny-boot-snow-far::before {
+  background-image:
+    radial-gradient(1.5px 1.5px at 6% 14%, rgba(255,255,255,0.8), transparent 60%),
+    radial-gradient(1px 1px at 18% 62%, rgba(220,242,255,0.7), transparent 60%),
+    radial-gradient(2px 2px at 29% 31%, rgba(255,245,220,0.75), transparent 60%),
+    radial-gradient(1px 1px at 41% 82%, rgba(255,255,255,0.65), transparent 60%),
+    radial-gradient(1.5px 1.5px at 53% 22%, rgba(215,236,255,0.8), transparent 60%),
+    radial-gradient(1px 1px at 65% 71%, rgba(255,245,220,0.7), transparent 60%),
+    radial-gradient(2px 2px at 77% 44%, rgba(255,255,255,0.75), transparent 60%),
+    radial-gradient(1px 1px at 89% 91%, rgba(220,242,255,0.65), transparent 60%),
+    radial-gradient(1.5px 1.5px at 96% 18%, rgba(255,255,255,0.7), transparent 60%);
+  background-size: 560px 560px;
+  animation: nySnowDrift 20s linear infinite;
+}
+.ny-boot-snow-near::before {
+  background-image:
+    radial-gradient(2.5px 2.5px at 11% 26%, rgba(255,255,255,0.9), transparent 60%),
+    radial-gradient(2px 2px at 35% 78%, rgba(255,238,200,0.8), transparent 60%),
+    radial-gradient(3px 3px at 58% 42%, rgba(255,255,255,0.85), transparent 60%),
+    radial-gradient(2px 2px at 84% 12%, rgba(220,240,255,0.85), transparent 60%),
+    radial-gradient(2.5px 2.5px at 93% 66%, rgba(255,255,255,0.8), transparent 60%);
+  background-size: 620px 560px;
+  animation: nySnowDrift 12s linear infinite;
+}
+@keyframes nySnowDrift { from { transform: translateY(0); } to { transform: translateY(560px); } }
+
+/* ---------- Health warning ---------- */
+.boot-warning::after {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%,
+    rgba(2,8,22,0.76) 0%, rgba(2,8,22,0.56) 55%, rgba(2,8,22,0.36) 100%);
+}
+.warning-inner {
+  position: relative; z-index: 2;
+  max-width: 760px; padding: 40px; text-align: center;
+}
+.warning-mark {
+  font-size: 42px; color: #f2c14e; margin-bottom: 18px;
+  filter: drop-shadow(0 0 18px rgba(242,193,78,0.25));
+}
+.warning-inner h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 300;
+  letter-spacing: 0.32em;
+  margin-bottom: 28px;
+  color: #fff;
+}
+.warning-inner p {
+  font-size: clamp(11px, 1.1vw, 14px);
+  line-height: 1.9;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.78);
+  margin-bottom: 18px;
+}
+.warning-small { font-size: 11px !important; color: rgba(255,255,255,0.55) !important; letter-spacing: 0.14em !important; }
+.start-hint {
+  margin-top: 38px;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: rgba(255,255,255,0.55);
+  animation: hintPulse 2.2s ease-in-out infinite;
+}
+@keyframes hintPulse { 0%,100%{opacity:.3} 50%{opacity:1} }
+
+/* ---------- Coldboot: logo appears after the sleigh exits ---------- */
+.coldboot-vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 48%, transparent 38%, rgba(0,0,0,0.55) 100%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.010) 0 1px, transparent 1px 3px);
+}
+.coldboot-particles {
+  position: absolute; inset: -10%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 24%, rgba(255,245,215,0.75), transparent 60%),
+    radial-gradient(2px 2px at 28% 68%, rgba(220,235,255,0.65), transparent 60%),
+    radial-gradient(1px 1px at 42% 18%, rgba(255,245,220,0.7), transparent 60%),
+    radial-gradient(2px 2px at 58% 76%, rgba(255,225,180,0.6), transparent 60%),
+    radial-gradient(1.5px 1.5px at 72% 32%, rgba(225,242,255,0.8), transparent 60%),
+    radial-gradient(2px 2px at 86% 60%, rgba(255,235,200,0.6), transparent 60%);
+  background-size: 480px 360px;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgba(255,225,160,0.7));
+  animation: bootParticles 6.0s linear 0.4s forwards;
+}
+@keyframes bootParticles {
+  0% { opacity: 0; transform: translateY(16px) scale(0.98); }
+  35% { opacity: 0.42; }
+  80% { opacity: 0.36; }
+  100% { opacity: 0; transform: translateY(-26px) scale(1.03); }
+}
+.coldboot-frame {
+  position: absolute; left: 5vw; right: 5vw; top: 6vh; bottom: 8vh;
+  pointer-events: none; opacity: 0;
+}
+.boot.ny-boot-running .coldboot-frame {
+  animation: bootFrameIn 5.6s ease 0.2s forwards;
+}
+.cf-corner {
+  position: absolute; width: 26px; height: 26px;
+  border-color: rgba(255,210,125,0.44);
+  border-style: solid; border-width: 0;
+}
+.cf-tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+.cf-tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+.cf-bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+.cf-br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+.cf-status {
+  position: absolute; left: 50%; bottom: 8px;
+  transform: translateX(-50%);
+  font-size: 9px; letter-spacing: 0.42em;
+  color: rgba(255,225,165,0.52);
+  animation: hintPulse 2.4s ease-in-out infinite;
+}
+@keyframes bootFrameIn {
+  0% { opacity: 0; transform: scale(1.015); }
+  18% { opacity: 1; transform: scale(1); }
+  82% { opacity: 0.75; }
+  100% { opacity: 0; }
+}
+.coldboot-aura {
+  position: absolute; left: 50%; top: 44%;
+  width: 70vw; height: 40vh;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center,
+    rgba(255,205,125,0.20) 0%, rgba(160,90,120,0.08) 45%, transparent 75%);
+  filter: blur(24px);
+  opacity: 0;
+}
+.boot.ny-boot-running .coldboot-aura {
+  animation: coldbootAura 2.4s ease-in-out 3.45s forwards;
+}
+@keyframes coldbootAura {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.88); }
+  60% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0.62; transform: translate(-50%, -50%) scale(1); }
+}
+.ps-logo-aura {
+  position: absolute; left: 50%; top: 44%;
+  width: 56vw; height: 38vh;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center,
+    rgba(255,205,125,0.22) 0%, rgba(160,90,120,0.10) 45%, transparent 75%);
+  filter: blur(18px);
+  opacity: 0;
+}
+.boot.ny-boot-running .ps-logo-aura {
+  animation: psAuraIn 2.4s cubic-bezier(0.16,1,0.3,1) 3.5s forwards;
+}
+@keyframes psAuraIn {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); }
+  60% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.06); }
+  100% { opacity: 0.62; transform: translate(-50%, -50%) scale(1); }
+}
+.ps-logo-stage {
+  position: absolute; left: 50%; top: 44%;
+  transform: translate(-50%, -50%);
+  perspective: 1200px;
+}
+.ps-logo {
+  position: relative;
+  text-align: center;
+  color: #fff;
+  filter: drop-shadow(0 10px 36px rgba(0,0,0,0.7));
+  opacity: 0;
+  transform-style: preserve-3d;
+}
+.boot.ny-boot-running .ps-logo {
+  animation: psLogoIn 1.45s cubic-bezier(0.16,1,0.3,1) 3.55s forwards;
+}
+.ps-logo-img {
+  display: block;
+  width: clamp(150px, 24vw, 320px);
+  height: auto;
+  max-height: 46vh;
+  object-fit: contain;
+  margin: 0 auto;
+  filter: drop-shadow(0 0 30px rgba(255,195,105,0.38));
+}
+.ps-wordmark {
+  margin-top: 18px;
+  font-family: "SST", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 300;
+  font-size: clamp(24px, 3.4vw, 48px);
+  letter-spacing: -0.01em;
+  color: rgba(255,255,255,0.96);
+  text-shadow: 0 3px 22px rgba(0,0,0,0.45), 0 0 28px rgba(255,195,115,0.28);
+}
+.ps-wordmark-3 { font-style: italic; margin-left: 2px; font-weight: 300; }
+.ps-wordmark-tm {
+  font-size: 0.28em; vertical-align: super; margin-left: 3px;
+  letter-spacing: 0.08em; opacity: 0.88;
+}
+@keyframes psLogoIn {
+  0% { opacity: 0; transform: rotateX(16deg) scale(1.08) translateY(10px); filter: blur(10px); }
+  40% { opacity: 1; transform: rotateX(6deg) scale(1.02) translateY(0); filter: blur(2px); }
+  100% { opacity: 1; transform: rotateX(0deg) scale(1) translateY(0); filter: blur(0); }
+}
+.coldboot-bar {
+  position: absolute; left: 50%; bottom: 76px;
+  width: min(340px, 40vw); height: 2px;
+  transform: translateX(-50%);
+  background: rgba(255,255,255,0.10);
+  border-radius: 2px;
+  overflow: hidden;
+  opacity: 0;
+}
+.boot.ny-boot-running .coldboot-bar {
+  animation: coldbootBarIn 0.6s ease 0.4s forwards;
+}
+.coldboot-bar span {
+  display: block; height: 100%; width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(235,165,70,0.35), rgba(255,245,210,0.95));
+  box-shadow: 0 0 12px rgba(255,205,115,0.75);
+}
+.boot.ny-boot-running .coldboot-bar span {
+  animation: coldbootBarFill 5.1s cubic-bezier(0.22,0.61,0.36,1) 0.45s forwards;
+}
+@keyframes coldbootBarIn { to { opacity: 1; } }
+@keyframes coldbootBarFill { to { transform: scaleX(1); } }
+.coldboot-skip {
+  position: absolute; bottom: 40px;
+  font-size: 10px; letter-spacing: 0.22em; color: rgba(255,235,195,0.36);
+  opacity: 0; animation: hintPulse 2s ease-in-out 2.2s infinite;
+}
+
+/* ---------- Festive caption and regional countdown ---------- */
+.ny-boot-caption {
+  position: absolute; left: 50%; bottom: 112px;
+  transform: translate(-50%, 8px);
+  white-space: nowrap;
+  font-size: clamp(12px, 1.35vw, 19px);
+  font-weight: 500; letter-spacing: 0.20em;
+  color: #ffe6b0;
+  text-shadow: 0 0 22px rgba(255,190,85,0.65), 0 2px 8px rgba(0,0,0,0.9);
+  opacity: 0;
+  pointer-events: none;
+}
+.boot.ny-boot-running .ny-boot-caption {
+  animation: nyCaptionIn 1.2s ease 3.8s forwards;
+}
+@keyframes nyCaptionIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 0.96; transform: translate(-50%, 0); }
+}
+.ny-boot-countdown {
+  position: absolute; top: 26px; left: 32px;
+  height: 36px; padding: 0 14px;
+  display: inline-flex; align-items: center; gap: 10px;
+  background: rgba(2,8,22,0.42);
+  border: 1px solid rgba(255,215,130,0.42);
+  border-radius: 2px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255,240,200,0.14), 0 0 18px rgba(255,200,100,0.12);
+  font-size: 12px; letter-spacing: 0.03em;
+  color: rgba(255,255,255,0.95);
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  font-variant-numeric: tabular-nums;
+  z-index: 4;
+}
+.ny-boot-countdown .nyc-label { font-size: 10px; letter-spacing: 0.1em; color: rgba(255,235,190,0.92); }
+.ny-boot-countdown .nyc-time { font-weight: 500; }
+.ny-boot-countdown .nyc-tz { font-size: 10px; color: rgba(190,220,255,0.72); }

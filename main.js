@@ -333,7 +333,7 @@ function closeChannelOneView() {
   try { if (view.webContents && !view.webContents.isDestroyed()) view.webContents.destroy(); } catch (_) {}
 }
 
-function openChannelOneView() {
+async function openChannelOneView() {
   if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Window unavailable' };
   if (channelOneView) {
     syncChannelOneBounds();
@@ -361,33 +361,28 @@ function openChannelOneView() {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     });
+    let loadError = '';
     view.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame || errorCode === -3 || channelOneView !== view) return;
+      loadError = errorDescription || `Load error ${errorCode}`;
       closeChannelOneView();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('xmb:toast', {
-          title: 'Channel One broadcast unavailable',
-          text: 'Could not load 1tv.ru. Check your internet connection or open the live stream on the official website.',
-          icon: 'channelOne',
-        });
-      }
     });
-    view.webContents.loadURL(CHANNEL_ONE_URL).catch(() => {
-      if (channelOneView === view) {
-        closeChannelOneView();
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('xmb:toast', {
-            title: 'Channel One broadcast unavailable',
-            text: 'Could not load 1tv.ru. Check your internet connection or open the live stream on the official website.',
-            icon: 'channelOne',
-          });
-        }
-      }
+    let timeoutId = null;
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('Timed out loading 1tv.ru')), 20000);
     });
-    return { ok: true, url: CHANNEL_ONE_URL };
+    try {
+      await Promise.race([view.webContents.loadURL(CHANNEL_ONE_URL), timeout]);
+      if (channelOneView !== view) {
+        return { ok: false, error: loadError || 'Could not load 1tv.ru' };
+      }
+      return { ok: true, url: CHANNEL_ONE_URL };
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   } catch (err) {
     closeChannelOneView();
-    return { ok: false, error: err && err.message ? err.message : 'Unable to open Channel One' };
+    return { ok: false, error: (err && err.message) || 'Unable to open Channel One' };
   }
 }
 

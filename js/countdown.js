@@ -6,8 +6,9 @@
   'use strict';
 
   const NODE_ID = 'nyCountdown';
+  const BOOT_NODE_ID = 'bootCountdown';
   let timer = 0;
-  let node = null;
+  let nodes = [];
   let festiveState = false;
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -28,7 +29,7 @@
   }
 
   function render() {
-    if (!node) return;
+    if (!nodes.length) return;
     const I = global.XMBI18n || { t: (x) => x };
     const now = new Date();
     const target = nextNewYear(now);
@@ -45,20 +46,24 @@
     const iana = (global.Intl && global.Intl.DateTimeFormat)
       ? global.Intl.DateTimeFormat().resolvedOptions().timeZone : '';
 
-    node.innerHTML =
-      `<span class="nyc-label"></span><span class="nyc-time"></span><span class="nyc-tz"></span>`;
-    node.querySelector('.nyc-label').textContent = label;
-    node.querySelector('.nyc-time').textContent = time;
-    node.querySelector('.nyc-tz').textContent = tz;
-    node.title = iana ? `${tz} · ${iana}` : tz;
-    node.setAttribute('aria-label', `${label} ${time} ${tz}`);
+    for (const node of nodes) {
+      if (!node.isConnected) continue;
+      if (!node.querySelector('.nyc-label')) {
+        node.innerHTML =
+          `<span class="nyc-label"></span><span class="nyc-time"></span><span class="nyc-tz"></span>`;
+      }
+      node.querySelector('.nyc-label').textContent = label;
+      node.querySelector('.nyc-time').textContent = time;
+      node.querySelector('.nyc-tz').textContent = tz;
+      node.title = iana ? `${tz} · ${iana}` : tz;
+      node.setAttribute('aria-label', `${label} ${time} ${tz}`);
+    }
   }
 
   function start() {
     if (timer) return;
-    node = document.getElementById(NODE_ID);
-    if (!node) return;
-    node.classList.toggle('festive', festiveState);
+    nodes = [NODE_ID, BOOT_NODE_ID].map(id => document.getElementById(id)).filter(Boolean);
+    if (!nodes.length) return;
     render();
     timer = global.setInterval(render, 1000);
     global.addEventListener('focus', render);
@@ -68,7 +73,8 @@
 
   function syncFestive(active) {
     festiveState = !!active;
-    if (node) node.classList.toggle('festive', festiveState);
+    const main = document.getElementById(NODE_ID);
+    if (main) main.classList.toggle('festive', festiveState);
   }
 
   global.XMBCountdown = { start, render, syncFestive, nextNewYear, localUtcOffset };

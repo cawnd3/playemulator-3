@@ -9,6 +9,7 @@
   let pollTimer = null;
   let statusTimer = null;
   let polling = false;
+  let modalClosing = false;
   let audioEl = null;
   const seenCalls = new Set();
 
@@ -63,21 +64,36 @@
     current = null;
   }
 
-  function setCallText(text) {
-    const el = document.getElementById('callState');
+  function setCallText(text, root) {
+    const el = (root || document).querySelector('#callState');
     if (el) el.textContent = text;
+  }
+
+  function closeCallModal() {
+    if (!xmb() || modalClosing) return;
+    if (!xmb().getState || !xmb().getState().modal) return;
+    modalClosing = true;
+    try { xmb().closeModal(); } finally { modalClosing = false; }
+  }
+
+  function callToast(text) {
+    if (xmb() && xmb().showToast) xmb().showToast('Звонок', text, 'message');
   }
 
   function showActive(peer, state) {
     if (!xmb()) return;
     xmb().openModal({
       title: 'Голосовой звонок', icon: 'message', narrow: true,
+      onClose() {
+        if (modalClosing) return;
+        if (current) hangUp();
+      },
       render(body, foot) {
         body.innerHTML = '<div class="chat-friend"><span style="width:52px;height:52px;display:grid;place-items:center"></span>' +
           '<div><div class="cf-name"></div><div class="cf-status" id="callState"></div></div></div>' +
           '<p class="muted">Звонок идёт через защищённое соединение друзей.</p>';
         body.querySelector('.cf-name').textContent = (peer && peer.displayName) || 'Друг';
-        setCallText(state);
+        setCallText(state, body);
 
         const mute = document.createElement('button');
         mute.className = 'ps-btn';
@@ -105,14 +121,12 @@
     const id = current.id;
     const peer = current.peer;
     cleanup();
-    setCallText('Звонок завершён');
     if (account() && account().user) {
-      account().callEnd(id, status).catch(warn);
+      account().callEnd(id, status || 'ended').catch(warn);
     }
     if (xmb() && xmb().Audio) xmb().Audio.confirm();
-    setTimeout(() => {
-      if (xmb() && xmb().showToast) xmb().showToast('Звонок', 'Звонок с ' + ((peer && peer.displayName) || 'другом') + ' завершён', 'message');
-    }, 50);
+    closeCallModal();
+    callToast('Звонок с ' + ((peer && peer.displayName) || 'другом') + ' завершён');
   }
 
   function trackStatus(id) {
@@ -122,11 +136,10 @@
       try {
         const call = await account().callStatus(id);
         if (!current || current.id !== id) return;
-        if ((call.status === 'ended' || call.status === 'declined') && current.role === 'caller') {
-          const peer = current.peer;
+        if (call.status === 'ended' || call.status === 'declined') {
           cleanup();
-          setCallText(call.status === 'declined' ? 'Звонок отклонён' : 'Звонок завершён');
-          if (xmb() && xmb().showToast) xmb().showToast('Звонок', 'Звонок с ' + ((peer && peer.displayName) || 'другом') + ' завершён', 'message');
+          closeCallModal();
+          callToast(call.status === 'declined' ? 'Звонок отклонён' : 'Звонок завершён');
           return;
         }
         if (call.status === 'active' && call.answer && current.role === 'caller' && !current.answered) {
@@ -139,7 +152,7 @@
     }, 1500);
   }
 
-  async function start(friend) {
+  async function startCall(friend) {
     if (!account() || !account().user) throw new Error('Войдите в аккаунт, чтобы звонить друзьям.');
     if (current) throw new Error('Сейчас уже идёт звонок.');
     if (!friend || !friend.id) throw new Error('Звонки доступны только друзьям.');
@@ -157,6 +170,8 @@
       showActive(friend, 'Исходящий вызов...');
       trackStatus(call.id);
       if (xmb() && xmb().Audio) xmb().Audio.confirm();
+      stream = null;
+      pc = null;
     } catch (err) {
       try { if (pc) pc.close(); } catch (_) { /* noop */ }
       try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (_) { /* noop */ }
@@ -167,8 +182,22 @@
   function showIncoming(item) {
     if (!xmb()) return;
     const peer = item.peer || {};
+    const callId = item.call.id;
+    let handled = false;
+
+    const declineCall = () => {
+      if (handled) return;
+      handled = true;
+      seenCalls.add(callId);
+      if (account() && account().user) account().callEnd(callId, 'declined').catch(warn);
+    };
+
     xmb().openModal({
       title: 'Входящий звонок', icon: 'message', narrow: true,
+      onClose() {
+        if (modalClosing) return;
+        declineCall();
+      },
       render(body, foot) {
         body.innerHTML = '<div class="chat-friend"><span style="width:52px;height:52px;display:grid;place-items:center"></span>' +
           '<div><div class="cf-name"></div><div class="cf-status">Голосовой звонок</div></div></div>';
@@ -188,16 +217,18 @@
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             await waitForIce(pc);
-            await account().callAnswer(item.call.id, pc.localDescription.sdp);
-            current = { id: item.call.id, peer, role: 'callee', pc, localStream: stream, status: 'active', answered: true };
+            await account().callAnswer(callId, pc.localDescription.sdp);
+            handled = true;
+            current = { id: callId, peer, role: 'callee', pc, localStream: stream, status: 'active', answered: true };
             stream = null;
             pc = null;
-            trackStatus(item.call.id);
+            trackStatus(callId);
             showActive(peer, 'Звонок активен');
           } catch (err) {
             try { if (pc) pc.close(); } catch (_) { /* noop */ }
             try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (_) { /* noop */ }
             warn(err);
+            if (body.isConnected) accept.disabled = false;
             if (xmb() && xmb().showToast) xmb().showToast('Звонок', (err && err.message) || 'Не удалось ответить', 'message');
           }
         };
@@ -206,8 +237,7 @@
         decline.className = 'ps-btn';
         decline.textContent = 'Отклонить';
         decline.onclick = () => {
-          seenCalls.add(item.call.id);
-          if (account() && account().user) account().callEnd(item.call.id, 'declined').catch(warn);
+          declineCall();
           xmb().closeModal();
         };
 
@@ -221,16 +251,16 @@
     polling = true;
     try {
       const items = await account().callIncoming();
-      (items || []).forEach(item => {
-        if (!item || !item.call || seenCalls.has(item.call.id)) return;
+      const item = (items || []).find(entry => entry && entry.call && !seenCalls.has(entry.call.id));
+      if (item) {
         seenCalls.add(item.call.id);
         showIncoming(item);
-      });
+      }
     } catch (err) { /* offline: next tick will retry */ }
     finally { polling = false; }
   }
 
-  function start() {
+  function startIncomingPolling() {
     if (pollTimer) return;
     pollTimer = setInterval(pollIncoming, 2500);
   }
@@ -240,5 +270,12 @@
     cleanup();
   }
 
-  global.XMBCalls = { start, stop, startCall: start, hangUp, get active() { return !!current; } };
+  global.XMBCalls = {
+    start: startCall,
+    startCall,
+    startIncomingPolling,
+    stop,
+    hangUp,
+    get active() { return !!current; },
+  };
 })(window);

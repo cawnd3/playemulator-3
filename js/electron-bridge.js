@@ -393,14 +393,29 @@
   function init() {
     installNativeShortcuts();
     patchSettings(global.XMB);
-    global.XMBBridge = {
+    const steamAchievements = bridge ? {
+      getSteamAchievementsConfig: async () => {
+        try {
+          const res = await bridge.getSteamAchievementsConfig();
+          return (res && res.data) || { connected: false };
+        } catch (_) {
+          return { connected: false };
+        }
+      },
+      connectSteamAchievements: (input) => bridge.connectSteamAchievements(input),
+      refreshSteamAchievements: (force) => bridge.refreshSteamAchievements(!!force),
+      disconnectSteamAchievements: () => bridge.disconnectSteamAchievements(),
+      openSteamApiKeyPage: () => bridge.openSteamApiKeyPage(),
+    } : null;
+
+    global.XMBBridge = Object.assign({
       reloadGames,
       pickCustomBackground,
       saveCustomBackground,
       clearCustomBackground,
       loadCustomBackground,
       getCustomBackground: () => (global.XMB && global.XMB.getState().customBackgroundUrl) || '',
-    };
+    }, steamAchievements || {});
     loadCustomBackground();
     loadNativeContent();
     global.requestAnimationFrame(pollGamepad);
