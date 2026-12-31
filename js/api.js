@@ -167,6 +167,7 @@
   function callAnswer(callId, answer) { return request('/api/call/answer', { token, callId, answer }); }
   function callStatus(callId) { return request('/api/call/status', { token, callId }, 'GET'); }
   function callEnd(callId, status) { return request('/api/call/end', { token, callId, status }); }
+  function devStats() { return request('/api/dev/stats', { token }, 'GET'); }
 
   async function setServer(url) {
     baseUrl = normalize(url || DEFAULT_SERVER);
@@ -202,6 +203,7 @@
     callAnswer,
     callStatus,
     callEnd,
+    devStats,
     setServer,
     onChange(fn) {
       if (typeof fn !== 'function') return () => {};

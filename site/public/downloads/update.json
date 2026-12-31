@@ -1,10 +1,10 @@
 {
-  "version": "1.0.15",
+  "version": "1.0.17",
   "published": "2026-12-31",
   "title": "PlayEmulator 3",
-  "notes": "Новогодняя загрузочная сцена: звёздная зимняя ночь, полная луна, мягко падающий снег и силуэт заснеженного городка с елями и тёплыми окнами.\nСлева направо по дуге через экран пролетает упряжка Деда Мороза на фоне полной луны, оставляя след из искр; после её исчезновения плавно появляется логотип PlayEmulator 3. Сцена адаптируется под любое разрешение, а региональный отсчёт до Нового года по местному времени теперь виден уже во время загрузки.\nИсправлены голосовые звонки: исходящие вызовы, завершение по ответу собеседника, закрытие окна звонка, отклонение входящих и отображение статуса.\nИсправлены навигация (Backspace в полях ввода и залипание выделения при изменении списка игр), achievements Steam, раздел «Что нового», медиапросмотрщик и обработка ошибок загрузки «Первого канала».",
-  "setup": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/PlayEmulator-3-Setup.exe",
-  "portable": "https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/PlayEmulator-3-Portable.exe",
-  "setupSize": 111586491,
-  "portableSize": 101394650
+  "notes": "Фикс багов",
+  "setup": "https://playemulator-3.playemulator-3.workers.dev/download/PlayEmulator-3-Setup.exe",
+  "portable": "https://playemulator-3.playemulator-3.workers.dev/download/PlayEmulator-3-Portable.exe",
+  "setupSize": 111588131,
+  "portableSize": 101399181
 }

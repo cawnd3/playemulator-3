@@ -12,6 +12,13 @@ const PROOF_ITERATIONS = 100000;
 const PROOF_SALT_PREFIX = 'playemulator-3|';
 const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без 0/O/1/I
 const FRIEND_CODE_LENGTH = 10;
+const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+const DOWNLOAD_STATS_TTL_MS = 10 * 60 * 1000;
+const GH_RELEASE_API = 'https://api.github.com/repos/cawnd3/playemulator-3/releases/tags/v1.0.14';
+const DOWNLOAD_TARGETS = {
+  setup: 'https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/PlayEmulator-3-Setup.exe',
+  portable: 'https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/PlayEmulator-3-Portable.exe',
+};
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -557,6 +564,132 @@ async function sendMessage(env, token, body) {
   return { id: message.id, fromId: message.fromId, toId: message.toId, body: message.body, createdAt: message.createdAt, readAt: null, mine: true };
 }
 
+/* ---------- presence & developer statistics ---------- */
+async function recordPresence(env, body) {
+  const installId = String(body.installId || '').trim();
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(installId)) fail('Некорректный идентификатор установки');
+  const version = String(body.version || '').slice(0, 32);
+  let userId = null;
+  if (body.token) {
+    try {
+      const user = await currentUser(env, body.token);
+      userId = user.id;
+    } catch (_) { /* anonymous launch is still counted */ }
+  }
+  const now = Date.now();
+  await env.DB.prepare(
+    'INSERT INTO clients (install_id, user_id, version, first_seen, last_seen) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(install_id) DO UPDATE SET ' +
+    'user_id = COALESCE(excluded.user_id, clients.user_id), ' +
+    'version = excluded.version, last_seen = excluded.last_seen'
+  ).bind(installId, userId, version, now, now).run();
+  return { seen: now };
+}
+
+async function trackDownload(env, kind, url, method) {
+  const target = DOWNLOAD_TARGETS[kind];
+  if (!target) return null;
+  if (method === 'GET') {
+    const installId = String(url.searchParams.get('installId') || '').trim();
+    const validInstall = /^[A-Za-z0-9_-]{12,64}$/.test(installId) ? installId : null;
+    const now = Date.now();
+    await env.DB.prepare(
+      'INSERT INTO download_events (id, kind, version, install_id, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(uid('dl'), kind, manifest.version, validInstall, now).run();
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: target,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function downloadStats(env) {
+  const cacheKey = 'download-stats';
+  const cached = await env.DB.prepare('SELECT value, updated_at FROM stats_cache WHERE key = ?').bind(cacheKey).first();
+  const now = Date.now();
+  if (cached && now - Number(cached.updated_at) < DOWNLOAD_STATS_TTL_MS) {
+    try { return JSON.parse(cached.value); } catch (_) { /* refresh */ }
+  }
+  try {
+    const headers = { 'User-Agent': 'PlayEmulator-3-Stats', 'Accept': 'application/vnd.github+json' };
+    if (env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + env.GITHUB_TOKEN;
+    const res = await fetch(GH_RELEASE_API, { headers, cf: { cacheTtl: 300 } });
+    if (!res.ok) throw new Error('GitHub HTTP ' + res.status);
+    const release = await res.json();
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const ghSetup = assets.filter(a => /^PlayEmulator-3-Setup.*\.exe$/i.test(a.name))
+      .reduce((sum, a) => sum + (Number(a.download_count) || 0), 0);
+    const ghPortable = assets.filter(a => /^PlayEmulator-3-Portable.*\.exe$/i.test(a.name))
+      .reduce((sum, a) => sum + (Number(a.download_count) || 0), 0);
+    const own = await env.DB.prepare(
+      'SELECT kind, COUNT(*) AS count, COUNT(DISTINCT install_id) AS installs FROM download_events GROUP BY kind'
+    ).all();
+    const rows = own.results || [];
+    const ownSetup = Number((rows.find(r => r.kind === 'setup') || {}).count) || 0;
+    const ownPortable = Number((rows.find(r => r.kind === 'portable') || {}).count) || 0;
+    const uniqueInstalls = rows.reduce((sum, r) => sum + (Number(r.installs) || 0), 0);
+    // GitHub's count includes our redirected downloads, so take the higher value.
+    const setup = Math.max(ghSetup, ownSetup);
+    const portable = Math.max(ghPortable, ownPortable);
+    const result = { setup, portable, total: setup + portable, uniqueInstalls, updatedAt: now };
+    await env.DB.prepare(
+      'INSERT INTO stats_cache (key, value, updated_at) VALUES (?, ?, ?) ' +
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+    ).bind(cacheKey, JSON.stringify(result), now).run();
+    return result;
+  } catch (err) {
+    if (cached) {
+      try { return JSON.parse(cached.value); } catch (_) { /* fall through */ }
+    }
+    const own = await env.DB.prepare('SELECT COUNT(*) AS count FROM download_events').first();
+    return { setup: 0, portable: 0, total: Number(own.count) || 0, uniqueInstalls: 0, updatedAt: 0, unavailable: true };
+  }
+}
+
+async function developerStats(env, token) {
+  const user = await currentUser(env, token);
+  if (!user.verified) fail('Доступно только аккаунту разработчика', 403);
+  const now = Date.now();
+  const onlineSince = now - ONLINE_WINDOW_MS;
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+  const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+  const clients = await env.DB.prepare(
+    'SELECT COUNT(*) AS total, ' +
+    'SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS online, ' +
+    'SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS day, ' +
+    'SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS week, ' +
+    'COUNT(DISTINCT user_id) AS linkedUsers ' +
+    'FROM clients'
+  ).bind(onlineSince, dayAgo, weekAgo).first();
+  const accounts = await env.DB.prepare(
+    'SELECT COUNT(*) AS total, SUM(CASE WHEN verified = 1 THEN 1 ELSE 0 END) AS verified FROM users'
+  ).first();
+  const downloads = await downloadStats(env);
+  const total = Number(clients.total) || 0;
+  const online = Number(clients.online) || 0;
+  return {
+    downloads,
+    clients: {
+      total,
+      online,
+      offline: Math.max(0, total - online),
+      last24h: Number(clients.day) || 0,
+      last7d: Number(clients.week) || 0,
+      linkedUsers: Number(clients.linkedUsers) || 0,
+    },
+    accounts: {
+      total: Number(accounts.total) || 0,
+      verified: Number(accounts.verified) || 0,
+    },
+    onlineWindowMinutes: ONLINE_WINDOW_MS / 60000,
+    generatedAt: now,
+  };
+}
+
 /* ---------- routing ---------- */
 async function handleApi(request, env, url) {
   const method = request.method;
@@ -621,6 +754,10 @@ async function handleApi(request, env, url) {
         return ok(await callStatus(env, token, url.searchParams.get('callId')));
       case 'POST /api/call/end':
         return ok(await endCall(env, token, body));
+      case 'POST /api/presence':
+        return ok(await recordPresence(env, body));
+      case 'GET /api/dev/stats':
+        return ok(await developerStats(env, token));
       default:
         return json({ ok: false, error: 'Метод не найден' }, 404);
     }
@@ -640,6 +777,17 @@ export default {
         version: '4.0.0',
         registrationMode: 'official-site',
       });
+    }
+
+    if (url.pathname.startsWith('/download/')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return json({ ok: false, error: 'Метод не найден' }, 404);
+      }
+      const name = url.pathname.split('/').pop() || '';
+      const kind = /^PlayEmulator-3-Setup.*\.exe$/i.test(name) ? 'setup'
+        : /^PlayEmulator-3-Portable.*\.exe$/i.test(name) ? 'portable' : null;
+      if (!kind) return json({ ok: false, error: 'Метод не найден' }, 404);
+      return trackDownload(env, kind, url, request.method);
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -662,3 +810,5 @@ export default {
 // 1.0.14 in-app update channel
 
 // 1.0.15 update channel
+
+// 1.0.16 update channel

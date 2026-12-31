@@ -870,6 +870,14 @@ kbd {
 .site-advanced { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); }
 .site-advanced summary { cursor: pointer; font-size: 11px; color: rgba(255,255,255,0.7); margin-bottom: 12px; }
 .site-advanced .muted { margin-top: 8px; }
+.dev-stats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.dev-stats-head strong { font-size: 15px; font-weight: 500; color: #fff; }
+.dev-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dev-stat { padding: 14px 16px; background: rgba(0,0,0,0.30); border: 1px solid rgba(140,190,255,0.22); }
+.dev-stat-label { font-size: 11px; letter-spacing: 0.06em; color: rgba(190,220,255,0.78); }
+.dev-stat-value { margin: 6px 0 3px; font-size: 30px; font-weight: 300; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.dev-stat-hint { font-size: 10px; color: rgba(255,255,255,0.45); }
+@media (max-width: 720px) { .dev-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .browser-view { min-height: 320px; padding: 28px; font-size: 13px; line-height: 1.6; color: rgba(240,245,250,0.9); }
 .browser-view h3 { font-size: 24px; font-weight: 300; margin-bottom: 12px; color: #fff; }
 .browser-view h4 { margin-top: 20px; }

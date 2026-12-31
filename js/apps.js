@@ -1357,6 +1357,64 @@
         const close = el('button','ps-btn','Close');
         close.onclick = () => { api.closeModal(); api.Audio.back(); };
         foot.append(copy, save, signout, close);
+        if (me.verified) {
+          const stats = el('button','ps-btn','Developer Statistics');
+          stats.onclick = () => { api.Audio.confirm(); openDevStats(api); };
+          foot.append(stats);
+        }
+      }
+    });
+  }
+
+  function openDevStats(api) {
+    const account = global.XMBAccount;
+    if (!account || !account.user || !account.user.verified) return;
+    api.openModal({
+      title: 'Developer Statistics', icon: 'globe', wide: true,
+      render(body, foot) {
+        body.innerHTML = `<div class="dev-stats-head"><strong>Статистика PlayEmulator 3</strong><span class="muted" id="devStatsTime"></span></div>
+          <div class="dev-stats-grid" id="devStatsGrid"></div>
+          <p class="muted" id="devStatsError"></p>`;
+        const grid = body.querySelector('#devStatsGrid');
+        const time = body.querySelector('#devStatsTime');
+        const err = body.querySelector('#devStatsError');
+        let busy = false;
+
+        async function load() {
+          if (busy) return;
+          busy = true;
+          err.textContent = '';
+          try {
+            const s = await account.devStats();
+            if (!body.isConnected) return;
+            const cards = [
+              ['Скачали', s.downloads.total, 'установщик: ' + s.downloads.setup + ' · portable: ' + s.downloads.portable],
+              ['Пользуются', s.clients.total, 'уникальных запусков эмулятора'],
+              ['В сети', s.clients.online, 'активны за последние ' + s.onlineWindowMinutes + ' мин'],
+              ['Офлайн', s.clients.offline, 'запускали раньше, сейчас не активны'],
+              ['За 24 часа', s.clients.last24h, 'уникальных клиентов'],
+              ['Аккаунтов', s.accounts.total, 'зарегистрировано на официальном сайте'],
+            ];
+            grid.innerHTML = '';
+            cards.forEach(([label, value, hint]) => {
+              const card = el('div', 'dev-stat');
+              const l = el('div', 'dev-stat-label'); l.textContent = label;
+              const v = el('div', 'dev-stat-value'); v.textContent = String(value);
+              const h = el('div', 'dev-stat-hint'); h.textContent = hint;
+              card.append(l, v, h);
+              grid.append(card);
+            });
+            time.textContent = 'обновлено ' + new Date(s.generatedAt).toLocaleTimeString();
+          } catch (e) { err.textContent = errorText(e); }
+          finally { busy = false; }
+        }
+
+        const refresh = el('button','ps-btn primary','Обновить');
+        refresh.onclick = () => { api.Audio.confirm(); load(); };
+        const close = el('button','ps-btn','Закрыть');
+        close.onclick = () => { api.closeModal(); api.Audio.back(); };
+        foot.append(refresh, close);
+        load();
       }
     });
   }

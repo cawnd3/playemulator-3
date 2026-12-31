@@ -11,6 +11,7 @@ const repo = process.env.PE3_REPO || 'cawnd3/playemulator-3';
 // scripts/publish-app-update.js so no new GitHub releases are published.
 const channelTag = process.env.PE3_UPDATE_TAG || 'v1.0.14';
 const releaseBase = `https://github.com/${repo}/releases/download/${channelTag}/`;
+const siteBase = (process.env.PE3_SITE_URL || 'https://playemulator-3.playemulator-3.workers.dev').replace(/\/+$/, '');
 const setupAsset = 'PlayEmulator-3-Setup.exe';
 const portableAsset = 'PlayEmulator-3-Portable.exe';
 
@@ -52,8 +53,10 @@ const manifest = {
   published: new Date().toISOString().slice(0, 10),
   title: previous.title || 'PlayEmulator 3',
   notes: previous.notes || `Обновление PlayEmulator 3 ${pkg.version}.`,
-  setup: releaseBase + setupAsset,
-  portable: releaseBase + portableAsset,
+  // Downloads pass through the official site so the verified developer
+  // account can see real download counts, then redirect to the fixed GitHub asset.
+  setup: siteBase + '/download/' + setupAsset,
+  portable: siteBase + '/download/' + portableAsset,
   setupSize: sizes.setupSize,
   portableSize: sizes.portableSize,
 };

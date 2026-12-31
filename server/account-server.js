@@ -24,7 +24,7 @@ const LOGIN_KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function blank() {
-  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [], calls: [] };
+  return { users: [], sessions: [], requests: [], friends: [], loginKeys: [], messages: [], calls: [], clients: [], downloadEvents: [], statsCache: null };
 }
 
 function load() {
@@ -36,6 +36,8 @@ function load() {
     });
     if (!Array.isArray(db.messages)) db.messages = [];
     if (!Array.isArray(db.calls)) db.calls = [];
+    if (!Array.isArray(db.clients)) db.clients = [];
+    if (!Array.isArray(db.downloadEvents)) db.downloadEvents = [];
     return db;
   } catch (_) {
     return blank();
@@ -645,6 +647,101 @@ function readBody(req) {
   });
 }
 
+/* ---------- Presence & developer statistics ---------- */
+const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+const DOWNLOAD_STATS_TTL_MS = 10 * 60 * 1000;
+const GH_RELEASE_API = 'https://api.github.com/repos/cawnd3/playemulator-3/releases/tags/v1.0.14';
+
+function recordPresence(body) {
+  const installId = String(body.installId || '').trim();
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(installId)) fail('Некорректный идентификатор установки');
+  let userId = null;
+  if (body.token) {
+    try { userId = auth(body.token).id; } catch (_) { /* anonymous launch */ }
+  }
+  const now = Date.now();
+  const existing = db.clients.find(c => c.installId === installId);
+  if (existing) {
+    if (userId) existing.userId = userId;
+    existing.version = String(body.version || '').slice(0, 32);
+    existing.lastSeen = now;
+  } else {
+    db.clients.push({
+      installId, userId, version: String(body.version || '').slice(0, 32),
+      firstSeen: now, lastSeen: now,
+    });
+  }
+  save();
+  return { seen: now };
+}
+
+async function downloadStats() {
+  const cache = db.statsCache;
+  const now = Date.now();
+  if (cache && cache.key === 'download-stats' && now - Number(cache.updatedAt) < DOWNLOAD_STATS_TTL_MS) {
+    return cache.value;
+  }
+  try {
+    const response = await fetch(GH_RELEASE_API, {
+      headers: { 'User-Agent': 'PlayEmulator-3-Stats', 'Accept': 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('GitHub HTTP ' + response.status);
+    const release = await response.json();
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const setup = assets.filter(a => /^PlayEmulator-3-Setup.*\.exe$/i.test(a.name))
+      .reduce((sum, a) => sum + (Number(a.download_count) || 0), 0);
+    const portable = assets.filter(a => /^PlayEmulator-3-Portable.*\.exe$/i.test(a.name))
+      .reduce((sum, a) => sum + (Number(a.download_count) || 0), 0);
+    const ownSetup = db.downloadEvents.filter(e => e.kind === 'setup').length;
+    const ownPortable = db.downloadEvents.filter(e => e.kind === 'portable').length;
+    const finalSetup = Math.max(setup, ownSetup);
+    const finalPortable = Math.max(portable, ownPortable);
+    const value = { setup: finalSetup, portable: finalPortable, total: finalSetup + finalPortable, updatedAt: now };
+    db.statsCache = { key: 'download-stats', value, updatedAt: now };
+    save();
+    return value;
+  } catch (_) {
+    return (cache && cache.value) || {
+      setup: db.downloadEvents.filter(e => e.kind === 'setup').length,
+      portable: db.downloadEvents.filter(e => e.kind === 'portable').length,
+      total: db.downloadEvents.length,
+      updatedAt: 0,
+      unavailable: true,
+    };
+  }
+}
+
+async function developerStats(token) {
+  const user = auth(token);
+  if (!user.verified) fail('Доступно только аккаунту разработчика', 403);
+  const now = Date.now();
+  const onlineSince = now - ONLINE_WINDOW_MS;
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+  const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+  const clients = db.clients;
+  const online = clients.filter(c => c.lastSeen >= onlineSince).length;
+  const linked = new Set(clients.map(c => c.userId).filter(Boolean)).size;
+  const downloads = await downloadStats();
+  return {
+    downloads,
+    clients: {
+      total: clients.length,
+      online,
+      offline: Math.max(0, clients.length - online),
+      last24h: clients.filter(c => c.lastSeen >= dayAgo).length,
+      last7d: clients.filter(c => c.lastSeen >= weekAgo).length,
+      linkedUsers: linked,
+    },
+    accounts: {
+      total: db.users.length,
+      verified: db.users.filter(u => u.verified).length,
+    },
+    onlineWindowMinutes: ONLINE_WINDOW_MS / 60000,
+    generatedAt: now,
+  };
+}
+
 const routes = {
   'GET /api/config': (_body, _url, req) => ({
     registrationMode: 'official-site',
@@ -678,6 +775,8 @@ const routes = {
   'GET /api/chat/threads': (_body, url) => listThreads(url.searchParams.get('token')),
   'GET /api/chat/messages': (_body, url) => listMessages(url.searchParams.get('token'), { with: url.searchParams.get('with'), limit: url.searchParams.get('limit') }),
   'POST /api/chat/send': body => sendMessage(body.token, body),
+  'POST /api/presence': body => recordPresence(body),
+  'GET /api/dev/stats': (_body, url) => developerStats(url.searchParams.get('token')),
 };
 
 const server = http.createServer((req, res) => {
@@ -705,6 +804,32 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname.startsWith('/download/')) {
+    const name = url.pathname.split('/').pop() || '';
+    const kind = /^PlayEmulator-3-Setup.*\.exe$/i.test(name) ? 'setup'
+      : /^PlayEmulator-3-Portable.*\.exe$/i.test(name) ? 'portable' : null;
+    if (!kind || (req.method !== 'GET' && req.method !== 'HEAD')) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ ok: false, error: 'Метод не найден' }));
+      return;
+    }
+    if (req.method === 'GET') {
+      db.downloadEvents.push({
+        id: uid('dl'), kind, version: '',
+        installId: /^[A-Za-z0-9_-]{12,64}$/.test(String(url.searchParams.get('installId') || ''))
+          ? url.searchParams.get('installId') : null,
+        createdAt: Date.now(),
+      });
+      save();
+    }
+    const target = 'https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/' +
+      (kind === 'setup' ? 'PlayEmulator-3-Setup.exe' : 'PlayEmulator-3-Portable.exe');
+    res.statusCode = 302;
+    res.setHeader('Location', target);
+    res.end();
+    return;
+  }
+
   if (url.pathname.startsWith('/api/')) {
     readBody(req).then(body => {
       const handler = routes[req.method + ' ' + url.pathname];
@@ -714,14 +839,13 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ ok: false, error: 'Метод не найден' }));
         return;
       }
-      try {
-        const data = handler(body, url, req);
+      Promise.resolve().then(() => handler(body, url, req)).then(data => {
         res.statusCode = 200;
         res.end(JSON.stringify({ ok: true, data: data === undefined ? null : data }));
-      } catch (err) {
+      }).catch(err => {
         res.statusCode = err.status || 500;
         res.end(JSON.stringify({ ok: false, error: err.message || 'Ошибка сервера' }));
-      }
+      });
     });
     return;
   }

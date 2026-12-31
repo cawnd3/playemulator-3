@@ -121,7 +121,23 @@ function downloadFile(serverUrl, file, destination, onProgress) {
     });
   }
 
-  return start(url, 0);
+  return start(url, 0).catch(err => {
+    // If the official site's download counter is temporarily unreachable,
+    // fall back to the fixed GitHub release asset directly.
+    const direct = directDownloadUrl(url);
+    if (direct) return start(direct, 0);
+    throw err;
+  });
+}
+
+function directDownloadUrl(url) {
+  if (!/^https?:\/\/playemulator-3\.playemulator-3\.workers\.dev\/download\//i.test(url.toString())) return null;
+  const name = /portable/i.test(url.pathname) ? 'PlayEmulator-3-Portable.exe' : 'PlayEmulator-3-Setup.exe';
+  try {
+    return new URL('https://github.com/cawnd3/playemulator-3/releases/download/v1.0.14/' + name);
+  } catch (_) {
+    return null;
+  }
 }
 
 function canReplaceExecutable(execPath) {

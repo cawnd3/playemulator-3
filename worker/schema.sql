@@ -65,3 +65,29 @@ CREATE TABLE IF NOT EXISTS calls (
 );
 CREATE INDEX IF NOT EXISTS idx_calls_to ON calls(to_id, status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_calls_from ON calls(from_id, status);
+
+CREATE TABLE IF NOT EXISTS clients (
+  install_id TEXT PRIMARY KEY,
+  user_id TEXT,
+  version TEXT,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_clients_last_seen ON clients(last_seen);
+CREATE INDEX IF NOT EXISTS idx_clients_user ON clients(user_id);
+
+CREATE TABLE IF NOT EXISTS stats_cache (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS download_events (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  version TEXT,
+  install_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_download_events_kind ON download_events(kind, created_at);
+CREATE INDEX IF NOT EXISTS idx_download_events_install ON download_events(install_id);
