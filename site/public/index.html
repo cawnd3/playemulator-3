@@ -3,42 +3,59 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Официальный сайт PlayEmulator 3. Скачивание установщика для Windows, регистрация аккаунта и получение ключа сессии для входа в приложение.">
   <title>PlayEmulator 3 — официальный сайт</title>
   <link rel="icon" type="image/png" href="assets/logo.png?v=1.0.7">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="preload" as="image" href="assets/logo.png?v=1.0.7">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
-  <header class="site-header">
+  <div class="page-glow" aria-hidden="true"></div>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+  <header class="site-header" id="siteHeader">
     <div class="container header-inner">
       <a class="brand" href="#top" aria-label="PlayEmulator 3 — на главную">
-        <img class="brand-logo" src="assets/logo.png?v=1.0.7" alt="" width="36" height="36">
-        <span class="brand-name">PlayEmulator 3</span>
+        <span class="brand-mark"><img class="brand-logo" src="assets/logo.png?v=1.0.7" alt="" width="36" height="36"></span>
+        <span class="brand-name">PlayEmulator<span class="brand-version">3</span></span>
       </a>
-      <nav class="site-nav" aria-label="Основная навигация">
+      <nav class="site-nav" id="siteNav" aria-label="Основная навигация">
         <a href="#download">Скачать</a>
         <a href="#account">Аккаунт</a>
         <a href="#features">Возможности</a>
-        <a href="https://github.com/cawnd3/playemulator-3" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/cawnd3/playemulator-3" target="_blank" rel="noopener noreferrer">Исходный код</a>
       </nav>
-      <a class="btn btn-primary btn-small header-cta" href="#download">Скачать для Windows</a>
+      <div class="header-actions">
+        <a class="btn btn-primary btn-small header-cta" href="#download">Скачать для Windows</a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileNav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
     </div>
+    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация" hidden>
+      <a href="#download">Скачать</a>
+      <a href="#account">Аккаунт</a>
+      <a href="#features">Возможности</a>
+      <a href="https://github.com/cawnd3/playemulator-3" target="_blank" rel="noopener noreferrer">Исходный код</a>
+      <a class="btn btn-primary btn-full" href="#download">Скачать для Windows</a>
+    </nav>
   </header>
 
   <main id="top">
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="kicker">Официальный сайт · Windows 10/11 x64</p>
-          <h1>PlayEmulator 3</h1>
-          <p class="hero-lead">Настольная XMB-оболочка для вашей игровой библиотеки. Скачайте установщик, создайте аккаунт на сайте и войдите в приложение по одноразовому ключу сессии.</p>
+          <span class="hero-badge"><span class="badge-dot"></span>Официальный сайт · Windows 10/11 x64</span>
+          <h1>PlayEmulator <span>3</span></h1>
+          <p class="hero-lead">Современная XMB-оболочка для вашей игровой библиотеки. Скачайте установщик, создайте аккаунт на сайте и войдите в приложение по одноразовому ключу сессии.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#download">
+            <a class="btn btn-primary btn-lg" href="#download">
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
               Скачать установщик
             </a>
-            <a class="btn btn-secondary" href="#account">Создать аккаунт</a>
+            <a class="btn btn-glass btn-lg" href="#account">Создать аккаунт</a>
           </div>
           <div class="trust-pills" aria-label="Преимущества">
             <span>Без Telegram-входа</span>
@@ -56,7 +73,7 @@
           <div class="screen-mock">
             <div class="screen-mock-bar">
               <span class="screen-mock-user"><span class="status-dot"></span>PE3_USER</span>
-              <span>21:08</span>
+              <span class="screen-mock-clock">21:08</span>
             </div>
             <div class="screen-mock-xmb">
               <div class="xmb-item active">
@@ -96,7 +113,7 @@
             <p class="kicker">Скачивание</p>
             <h2>Установщик для Windows</h2>
           </div>
-          <p class="section-desc">Setup устанавливает PlayEmulator 3 на компьютер, создаёт ярлыки и добавляет удаление через стандартные средства Windows.</p>
+          <p class="section-desc">Setup устанавливает PlayEmulator 3 на компьютер, создаёт ярлыки и добавляет удаление через стандартные средства Windows. Новые версии приходят прямо в приложение через «Обновления системы».</p>
         </div>
 
         <div class="download-card">
@@ -106,7 +123,7 @@
             </div>
             <div class="download-info">
               <div class="download-meta-top">
-                <span class="version-pill" id="versionPill">v1.0.7</span>
+                <span class="version-pill" id="versionPill">Проверка версии…</span>
                 <span class="status-pill" id="serverStatus"><i></i>Проверка сервера…</span>
               </div>
               <h3>PlayEmulator 3 Setup</h3>
@@ -117,14 +134,15 @@
                 <span>Установщик</span>
               </div>
               <div class="download-actions">
-                <a class="btn btn-primary" id="downloadButton" href="https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Setup-1.0.7.exe" download>
+                <a class="btn btn-primary btn-lg" id="downloadButton" href="#download" aria-disabled="true">
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
-                  Скачать Setup
+                  <span id="downloadLabel">Загрузка информации…</span>
                 </a>
-                <a class="btn btn-secondary hidden" id="portableButton" href="https://github.com/cawnd3/playemulator-3/releases/download/v1.0.7/PlayEmulator-3-Portable-1.0.7.exe" download>
+                <a class="btn btn-glass hidden" id="portableButton" href="#download">
                   Portable <span class="btn-hint" id="portableSize">.exe</span>
                 </a>
-                <span class="download-hint">Бесплатная установка · без сторонних загрузчиков</span>
+                <button class="btn btn-glass hidden" id="retryDownload" type="button">Повторить</button>
+                <span class="download-hint" id="downloadHint">Бесплатная установка · без сторонних загрузчиков</span>
               </div>
             </div>
           </div>
@@ -134,13 +152,17 @@
               <li>Установка в Program Files</li>
               <li>Ярлык на рабочем столе и в меню «Пуск»</li>
               <li>Аккаунт и вход по ключу сессии</li>
+              <li>Обновления внутри приложения</li>
               <li>Удаление через «Приложения и компоненты»</li>
             </ul>
           </div>
         </div>
 
         <div class="release-notes" id="releaseNotes" hidden>
-          <h4>Что нового в <span id="releaseVersion"></span></h4>
+          <div class="release-notes-head">
+            <span class="release-tag">Версия <span id="releaseVersion"></span></span>
+            <h4>Исправления</h4>
+          </div>
           <p id="releaseNotesText"></p>
         </div>
       </div>
@@ -158,14 +180,14 @@
               <span class="step-num">1</span>
               <div>
                 <h3>Создайте аккаунт</h3>
-                <p>Укажите имя профиля, email и пароль. Данные используются только для сайта.</p>
+                <p>Укажите имя профиля, email и пароль. Пароль не передаётся на сервер в открытом виде.</p>
               </div>
             </div>
             <div class="step">
               <span class="step-num">2</span>
               <div>
                 <h3>Скопируйте ключ</h3>
-                <p>Сайт выдаст одноразовый ключ сессии. Сохраните его перед входом в приложение.</p>
+                <p>Сайт выдаст одноразовый ключ сессии, действующий 24 часа. Сохраните его перед входом в приложение.</p>
               </div>
             </div>
             <div class="step">
@@ -185,11 +207,11 @@
 
         <div class="auth-panel" id="register">
           <div class="auth-tabs" role="tablist" aria-label="Аккаунт">
-            <button class="auth-tab active" id="registerTab" role="tab" aria-selected="true" aria-controls="registerForm">Регистрация</button>
-            <button class="auth-tab" id="recoverTab" role="tab" aria-selected="false" aria-controls="recoverForm">Восстановить ключ</button>
+            <button class="auth-tab active" id="registerTab" type="button" role="tab" aria-selected="true" aria-controls="registerForm">Регистрация</button>
+            <button class="auth-tab" id="recoverTab" type="button" role="tab" aria-selected="false" aria-controls="recoverForm">Восстановить ключ</button>
           </div>
 
-          <form class="auth-form" id="registerForm" autocomplete="on">
+          <form class="auth-form" id="registerForm" role="tabpanel" aria-labelledby="registerTab" autocomplete="on">
             <div class="auth-head">
               <h3>Создать аккаунт</h3>
               <p>После регистрации вы получите ключ для входа в PlayEmulator 3.</p>
@@ -222,7 +244,7 @@
             <p class="form-error" id="registerError" role="alert"></p>
           </form>
 
-          <form class="auth-form hidden" id="recoverForm" autocomplete="on">
+          <form class="auth-form hidden" id="recoverForm" role="tabpanel" aria-labelledby="recoverTab" autocomplete="on">
             <div class="auth-head">
               <h3>Восстановить ключ</h3>
               <p>Введите email и пароль, чтобы получить новый одноразовый ключ.</p>
@@ -258,7 +280,7 @@
             </label>
             <div class="key-actions">
               <button class="btn btn-primary" type="button" id="copyKey">Скопировать ключ</button>
-              <button class="btn btn-secondary" type="button" id="newKey">Получить другой ключ</button>
+              <button class="btn btn-glass" type="button" id="newKey">Получить другой ключ</button>
             </div>
             <p class="key-expiry" id="keyExpiry" aria-live="polite"></p>
             <p class="key-warning">Ключ одноразовый. После успешного входа в приложение он перестанет работать.</p>
@@ -315,8 +337,8 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <a class="brand" href="#top" aria-label="PlayEmulator 3 — на главную">
-          <img class="brand-logo" src="assets/logo.png?v=1.0.7" alt="" width="32" height="32">
-          <span class="brand-name">PlayEmulator 3</span>
+          <span class="brand-mark"><img class="brand-logo" src="assets/logo.png?v=1.0.7" alt="" width="32" height="32"></span>
+          <span class="brand-name">PlayEmulator<span class="brand-version">3</span></span>
         </a>
         <p>PlayEmulator 3 никак не связан с PlayStation и не одобрен Sony Interactive Entertainment. PlayStation является товарным знаком своей компании-владельца.</p>
       </div>
@@ -324,13 +346,16 @@
         <a href="#download">Скачать</a>
         <a href="#account">Аккаунт</a>
         <a href="#features">Возможности</a>
-        <a href="https://github.com/cawnd3/playemulator-3" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/cawnd3/playemulator-3/releases" target="_blank" rel="noopener">Релизы</a>
+        <a href="https://github.com/cawnd3/playemulator-3" target="_blank" rel="noopener noreferrer">Исходный код</a>
       </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>Обновления устанавливаются в приложении: «Обновления системы»</span>
+      <span>© 2026 PlayEmulator 3</span>
     </div>
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

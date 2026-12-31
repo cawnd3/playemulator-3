@@ -1,6 +1,6 @@
 /* ============================================================
    PlayEmulator 3 official site
-   Registration, session keys and download information
+   Registration, session keys, download information and UI
    ============================================================ */
 (function () {
   'use strict';
@@ -18,14 +18,17 @@
   const PROOF_SALT_PREFIX = 'playemulator-3|';
   const KEY_TTL_MS = 24 * 60 * 60 * 1000;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const INSTALL_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
   let activeMode = 'register';
   let toastTimer = null;
-  let downloadReady = true;
+  let copyTimer = null;
+  let downloadReady = false;
   let downloadSize = 0;
   let lastCredentials = null;
   let keyExpiresAt = 0;
   let countdownTimer = null;
+  let manifestAttempt = 0;
 
   function base64FromBytes(bytes) {
     let binary = '';
@@ -109,19 +112,26 @@
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
   }
 
-  function showMode(mode) {
+  function showMode(mode, updateHash) {
     activeMode = mode === 'recover' ? 'recover' : 'register';
     const isRegister = activeMode === 'register';
-    registerTab.classList.toggle('active', isRegister);
-    recoverTab.classList.toggle('active', !isRegister);
-    registerTab.setAttribute('aria-selected', String(isRegister));
-    recoverTab.setAttribute('aria-selected', String(!isRegister));
-    registerForm.classList.toggle('hidden', !isRegister);
-    recoverForm.classList.toggle('hidden', isRegister);
-    keyResult.classList.add('hidden');
+    if (registerTab) {
+      registerTab.classList.toggle('active', isRegister);
+      registerTab.setAttribute('aria-selected', String(isRegister));
+    }
+    if (recoverTab) {
+      recoverTab.classList.toggle('active', !isRegister);
+      recoverTab.setAttribute('aria-selected', String(!isRegister));
+    }
+    if (registerForm) registerForm.classList.toggle('hidden', !isRegister);
+    if (recoverForm) recoverForm.classList.toggle('hidden', isRegister);
+    if (keyResult) keyResult.classList.add('hidden');
     setError($('registerError'), '');
     setError($('recoverError'), '');
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+    if (updateHash !== false && history.replaceState) {
+      history.replaceState(null, '', isRegister ? '#register' : '#recover');
+    }
   }
 
   function updateCountdown() {
@@ -156,6 +166,7 @@
     countdownTimer = setInterval(updateCountdown, 30000);
 
     const copyButton = $('copyKey');
+    clearTimeout(copyTimer);
     copyButton.textContent = 'Скопировать ключ';
     copyButton.classList.remove('copied');
 
@@ -163,40 +174,72 @@
     setTimeout(() => { try { keyValue.focus(); keyValue.select(); } catch (_) { /* noop */ } }, 350);
   }
 
-  function setLinkSize(node, bytes) {
+  function formatSize(bytes) {
     const size = Number(bytes || 0);
-    if (size > 0) node.textContent = (size / 1024 / 1024).toFixed(1) + ' МБ';
+    return size > 0 ? (size / 1024 / 1024).toFixed(1) + ' МБ' : '.exe';
+  }
+
+  function trackedUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return '';
+    let parsed;
+    try { parsed = new URL(url, window.location.href); } catch (_) { return url; }
+    if (parsed.origin !== window.location.origin || !parsed.pathname.startsWith('/download/')) return url;
+    let installId = '';
+    try { installId = window.localStorage.getItem('pe3.installId') || ''; } catch (_) { /* noop */ }
+    if (INSTALL_RE.test(installId)) parsed.searchParams.set('installId', installId);
+    return parsed.toString();
+  }
+
+  function setDownloadState(ready, label) {
+    downloadReady = ready;
+    const link = $('downloadButton');
+    const portable = $('portableButton');
+    const retry = $('retryDownload');
+    if (link) {
+      link.classList.toggle('disabled', !ready);
+      if (ready) {
+        link.removeAttribute('aria-disabled');
+        link.setAttribute('download', '');
+      } else {
+        link.setAttribute('aria-disabled', 'true');
+        link.removeAttribute('download');
+      }
+    }
+    if ($('downloadLabel')) $('downloadLabel').textContent = label;
+    if (!ready && portable) portable.classList.add('hidden');
+    if (retry) retry.classList.toggle('hidden', ready);
   }
 
   async function loadDownloadInfo() {
-    const link = $('downloadButton');
-    const portable = $('portableButton');
-    if (!link) return;
+    const attempt = ++manifestAttempt;
+    const versionPill = $('versionPill');
+    const fileSize = $('fileSize');
     try {
-      const response = await withTimeout(
-        fetch('/api/update', { cache: 'no-store' }),
-        12000,
-        'manifest timeout'
-      );
-      if (!response.ok) throw new Error('manifest unavailable');
+      const response = await withTimeout(fetch('/api/update', { cache: 'no-store' }), 12000, 'manifest timeout');
+      if (!response.ok) throw new Error('manifest HTTP ' + response.status);
       const payload = await response.json();
       const data = payload && (payload.data || payload);
       const setup = String((data && data.setup) || '').trim();
       const portableUrl = String((data && data.portable) || '').trim();
       if (!data || !data.version || !setup) throw new Error('manifest unavailable');
+      if (attempt !== manifestAttempt) return;
 
-      $('versionPill').textContent = 'v' + data.version;
-      const resolve = url => /^https?:\/\//i.test(url) ? url : 'downloads/' + url.replace(/^\/+/, '');
-      link.href = resolve(setup);
-      link.setAttribute('download', '');
-      if (portable && portableUrl) {
-        portable.href = resolve(portableUrl);
+      if (versionPill) versionPill.textContent = 'v' + data.version;
+      const link = $('downloadButton');
+      const portable = $('portableButton');
+      const setupUrl = trackedUrl(setup);
+      const pUrl = trackedUrl(portableUrl);
+      if (link) link.href = setupUrl;
+      if (portable && pUrl) {
+        portable.href = pUrl;
         portable.classList.remove('hidden');
+        if (new URL(pUrl, window.location.href).origin === window.location.origin) portable.setAttribute('download', '');
       }
       downloadSize = Number(data.setupSize || 0);
-      setLinkSize($('fileSize'), downloadSize);
-      if (portable && portableUrl) setLinkSize($('portableSize'), Number(data.portableSize || 0));
-      downloadReady = true;
+      if (fileSize) fileSize.textContent = formatSize(downloadSize);
+      if ($('portableSize')) $('portableSize').textContent = formatSize(data.portableSize);
+      setDownloadState(true, 'Скачать Setup');
 
       if (data.notes) {
         $('releaseVersion').textContent = data.version;
@@ -204,36 +247,15 @@
         $('releaseNotes').hidden = false;
       }
     } catch (_) {
-      /* fall back to the published file names in the page */
-      if (portable) portable.classList.add('hidden');
+      if (attempt !== manifestAttempt) return;
+      if (versionPill) versionPill.textContent = 'Версия недоступна';
+      if (fileSize) fileSize.textContent = '.exe';
+      setDownloadState(false, 'Информация недоступна');
+      // Automatic short retry sequence for transient network resets.
+      if (attempt <= 3) {
+        setTimeout(() => { if (manifestAttempt === attempt) loadDownloadInfo(); }, 1800);
+      }
     }
-    showDownloadSize();
-  }
-
-  function showDownloadSize() {
-    const link = $('downloadButton');
-    if (!link) return;
-    if (downloadSize > 0) return;
-    const href = link.href || '';
-    const external = /^https?:\/\//i.test(href) && !href.startsWith(window.location.origin + '/');
-    if (external) {
-      $('fileSize').textContent = '.exe';
-      return;
-    }
-    withTimeout(fetch(href, { method: 'HEAD', cache: 'no-store' }), 12000, 'head timeout')
-      .then(response => {
-        if (!response.ok) throw new Error('not found');
-        const length = Number(response.headers.get('content-length') || 0);
-        if (length > 0) $('fileSize').textContent = (length / 1024 / 1024).toFixed(1) + ' МБ';
-      })
-      .catch(() => {
-        downloadReady = false;
-        $('fileSize').textContent = 'Файл ещё не опубликован';
-        link.classList.add('disabled');
-        link.setAttribute('aria-disabled', 'true');
-        link.removeAttribute('download');
-        link.textContent = 'Установщик пока не опубликован';
-      });
   }
 
   async function checkServer() {
@@ -277,7 +299,8 @@
     if (/[a-zа-яё]/i.test(value) && /[A-ZА-ЯЁ]/.test(value)) score++;
     if (/\d/.test(value)) score++;
     if (/[^A-Za-zА-Яа-яЁё0-9]/.test(value)) score++;
-    return Math.min(score, 4);
+    // Maximum reliability is reserved for long, mixed passwords.
+    return Math.min(score, value.length >= 12 ? 4 : 3);
   }
 
   function updateStrength() {
@@ -305,14 +328,12 @@
     });
   }
 
-  function toCredentials(form) {
-    const email = $(form === 'register' ? 'regEmail' : 'recEmail').value.trim();
-    const password = $(form === 'register' ? 'regPassword' : 'recPassword').value;
-    return { email, password };
-  }
-
   if (registerTab) registerTab.addEventListener('click', () => showMode('register'));
   if (recoverTab) recoverTab.addEventListener('click', () => showMode('recover'));
+  window.addEventListener('hashchange', () => {
+    const hash = window.location.hash;
+    if (hash === '#register' || hash === '#recover') showMode(hash.slice(1), false);
+  });
 
   if (registerForm) registerForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -385,7 +406,8 @@
     button.textContent = 'Скопировано ✓';
     button.classList.add('copied');
     showToast('Ключ скопирован.');
-    setTimeout(() => { button.textContent = 'Скопировать ключ'; button.classList.remove('copied'); }, 2200);
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { button.textContent = 'Скопировать ключ'; button.classList.remove('copied'); }, 2200);
   });
 
   if ($('newKey')) $('newKey').addEventListener('click', async () => {
@@ -396,7 +418,8 @@
       return;
     }
     const button = $('newKey');
-    button.disabled = true;
+    const label = button.textContent;
+    setBusy(button, true, 'Получаю ключ…', label);
     try {
       const proof = await deriveProof(lastCredentials.email, lastCredentials.password);
       const data = await api('/api/site-recover', { email: lastCredentials.email, proof });
@@ -405,46 +428,102 @@
     } catch (err) {
       showToast((err && err.message) || 'Не удалось получить ключ.');
     } finally {
-      button.disabled = false;
+      setBusy(button, false, 'Получаю ключ…', label);
     }
   });
 
-  if ($('downloadButton')) $('downloadButton').addEventListener('click', () => {
+  if ($('downloadButton')) $('downloadButton').addEventListener('click', event => {
     if (!downloadReady) {
-      showToast('Установщик будет доступен после публикации сайта.');
+      event.preventDefault();
+      showToast('Информация о загрузке ещё не получена. Нажмите «Повторить».');
       return;
     }
     showToast('Загрузка установщика началась.');
   });
 
-  if (window.location.hash === '#register') showMode('register');
-  if (window.location.hash === '#recover') showMode('recover');
+  if ($('retryDownload')) $('retryDownload').addEventListener('click', () => {
+    $('retryDownload').disabled = true;
+    loadDownloadInfo().finally(() => { $('retryDownload').disabled = false; });
+  });
+
+  /* Mobile navigation */
+  const menuToggle = $('menuToggle');
+  const mobileNav = $('mobileNav');
+  function setMenu(open) {
+    if (!menuToggle || !mobileNav) return;
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+    mobileNav.hidden = !open;
+  }
+  if (menuToggle && mobileNav) {
+    menuToggle.addEventListener('click', () => setMenu(mobileNav.hidden));
+    mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setMenu(false)));
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') setMenu(false); });
+    document.addEventListener('click', event => {
+      if (!mobileNav.hidden && !mobileNav.contains(event.target) && !menuToggle.contains(event.target)) setMenu(false);
+    });
+    window.addEventListener('resize', () => { if (window.innerWidth > 760) setMenu(false); });
+  }
+
+  /* Header shadow and scroll progress */
+  const header = $('siteHeader');
+  const progress = $('scrollProgress');
+  let scrollPending = false;
+  function onScroll() {
+    if (scrollPending) return;
+    scrollPending = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      if (header) header.classList.toggle('scrolled', y > 12);
+      if (progress) {
+        const height = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        progress.style.width = Math.min(100, Math.max(0, y / height * 100)) + '%';
+      }
+      scrollPending = false;
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  if (window.location.hash === '#register' || window.location.hash === '#recover') {
+    showMode(window.location.hash.slice(1), false);
+  }
   updateStrength();
 
+  /* Scroll spy + reveals */
   const sections = Array.from(document.querySelectorAll('main section[id]'));
-  const navLinks = Array.from(document.querySelectorAll('.site-nav a'));
-  document.querySelectorAll('.download-card, .auth-panel, .feature-card, .steps, .notice, .section-head')
-    .forEach(node => node.classList.add('reveal'));
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        navLinks.forEach(link => link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id));
-      });
-    }, { rootMargin: '-30% 0px -55% 0px' });
-    sections.forEach(section => observer.observe(section));
+  const navLinks = Array.from(document.querySelectorAll('.site-nav a[href^="#"]'));
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const revealNodes = (reduceMotion || !('IntersectionObserver' in window))
+    ? []
+    : Array.from(document.querySelectorAll('.download-card, .auth-panel, .feature-card, .steps, .notice, .section-head'));
+  revealNodes.forEach(node => node.classList.add('reveal'));
 
-    const revealObserver = new IntersectionObserver(entries => {
+  if ('IntersectionObserver' in window) {
+    const visible = new Set();
+    const spy = new IntersectionObserver(entries => {
       entries.forEach(entry => {
-        if (entry.isIntersecting) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      });
+      const current = Array.from(visible).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+      const activeId = current ? '#' + current.id : '';
+      navLinks.forEach(link => link.classList.toggle('active', link.getAttribute('href') === activeId));
+    }, { rootMargin: '-25% 0px -55% 0px' });
+    sections.forEach(section => spy.observe(section));
+
+    if (revealNodes.length) {
+      const revealObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
           entry.target.classList.add('revealed');
           revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-    document.querySelectorAll('.reveal').forEach(node => revealObserver.observe(node));
-  } else {
-    document.querySelectorAll('.reveal').forEach(node => node.classList.add('revealed'));
+        });
+      }, { threshold: 0.05, rootMargin: '0px 0px -24px 0px' });
+      revealNodes.forEach(node => revealObserver.observe(node));
+      // Safety net: never leave content invisible if the observer misses it.
+      setTimeout(() => revealNodes.forEach(node => node.classList.add('revealed')), 1400);
+    }
   }
 
   checkServer();
