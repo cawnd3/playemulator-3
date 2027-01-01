@@ -298,94 +298,6 @@ migratePreviousUserData();
 let mainWindow = null;
 let isQuitting = false;
 
-/* ---------- Official Channel One in-app viewer (no stream interception) ---------- */
-const CHANNEL_ONE_URL = 'https://www.1tv.ru/live';
-const CHANNEL_ONE_BAR_HEIGHT = 56;
-let channelOneView = null;
-
-function isChannelOneUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)1tv\.(ru|com)$/i.test(u.hostname);
-  } catch (_) { return false; }
-}
-
-function syncChannelOneBounds() {
-  if (!channelOneView || !mainWindow || mainWindow.isDestroyed()) return;
-  const content = mainWindow.getContentBounds();
-  channelOneView.setBounds({
-    x: 0,
-    y: CHANNEL_ONE_BAR_HEIGHT,
-    width: Math.max(1, content.width),
-    height: Math.max(1, content.height - CHANNEL_ONE_BAR_HEIGHT),
-  });
-}
-
-function closeChannelOneView() {
-  if (!channelOneView) return;
-  const view = channelOneView;
-  channelOneView = null;
-  try {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.contentView) {
-      mainWindow.contentView.removeChildView(view);
-    }
-  } catch (_) { /* non-fatal */ }
-  try { if (view.webContents && !view.webContents.isDestroyed()) view.webContents.destroy(); } catch (_) {}
-}
-
-async function openChannelOneView() {
-  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Window unavailable' };
-  if (channelOneView) {
-    syncChannelOneBounds();
-    return { ok: true };
-  }
-  try {
-    const view = new WebContentsView({
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        backgroundColor: '#05070d',
-      },
-    });
-    channelOneView = view;
-    mainWindow.contentView.addChildView(view);
-    syncChannelOneBounds();
-
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-      return { action: 'deny' };
-    });
-    view.webContents.on('will-navigate', (event, url) => {
-      if (isChannelOneUrl(url)) return;
-      event.preventDefault();
-      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-    });
-    let loadError = '';
-    view.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-      if (!isMainFrame || errorCode === -3 || channelOneView !== view) return;
-      loadError = errorDescription || `Load error ${errorCode}`;
-      closeChannelOneView();
-    });
-    let timeoutId = null;
-    const timeout = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error('Timed out loading 1tv.ru')), 20000);
-    });
-    try {
-      await Promise.race([view.webContents.loadURL(CHANNEL_ONE_URL), timeout]);
-      if (channelOneView !== view) {
-        return { ok: false, error: loadError || 'Could not load 1tv.ru' };
-      }
-      return { ok: true, url: CHANNEL_ONE_URL };
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
-  } catch (err) {
-    closeChannelOneView();
-    return { ok: false, error: (err && err.message) || 'Unable to open Channel One' };
-  }
-}
-
 /* ---------- Single instance ---------- */
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -470,7 +382,7 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('closed', () => { closeChannelOneView(); mainWindow = null; });
+  mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.on('resize', () => { saveBounds(); syncChannelOneBounds(); });
   mainWindow.on('enter-full-screen', syncChannelOneBounds);
   mainWindow.on('leave-full-screen', syncChannelOneBounds);
@@ -517,8 +429,6 @@ ipcMain.handle('xmb:open-external', async (_event, url) => {
   return true;
 });
 
-ipcMain.handle('xmb:channel-one-open', () => openChannelOneView());
-ipcMain.handle('xmb:channel-one-close', () => { closeChannelOneView(); return true; });
 
 ipcMain.handle('xmb:screenshot', async () => {
   if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Window unavailable' };
@@ -881,7 +791,6 @@ app.on('activate', () => {
 
 app.on('before-quit', () => {
   isQuitting = true;
-  closeChannelOneView();
   saveBounds();
   if (accountServerProcess && !accountServerProcess.killed) accountServerProcess.kill();
 });

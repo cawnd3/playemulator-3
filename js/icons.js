@@ -80,13 +80,6 @@
     <path d="M37 42c7.5-1 14 3.5 16 10" opacity=".75"/>
     <path d="M52 9l1.8 5 5 1.8-5 1.8-1.8 5-1.8-5-5-1.8 5-1.8z" fill="${G}" stroke="none"/>`);
 
-  // Official Channel One ("Первый канал") logomark, exact path from 1tv.ru header SVG.
-  I.channelOne = solid(`
-    <g transform="translate(14.5 9.5) scale(1.25)">
-      <path fill-rule="evenodd" d="m0 13.57 1.307-4.616L28 0l-8.773 31.385-10.08 2.769 7.28-26.123zM2.427 36l6.626-24 5.227-1.754-6.813 24.37z"/>
-    </g>`);
-
-  // Sub-item icons
   I.power = wrap(`<path d="M32 8v23" stroke-width="3.6"/><path d="M19 14a22 22 0 1 0 26 0" stroke-width="3.8"/>`);
   I.user = wrap(`<circle cx="32" cy="20" r="11" fill="${GD}"/><path d="M10 53c0-12.5 10-21 22-21s22 8.5 22 21" fill="${GD}"/>`);
   I.userPlus = wrap(`<circle cx="25" cy="21" r="9.5" fill="${GD}"/><path d="M7 50c0-11.5 8-19 18-19 4.2 0 8 1.4 11 3.8"/><path d="M49 30v15M41.5 37.5h15" stroke-width="3"/>`);

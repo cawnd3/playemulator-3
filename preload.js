@@ -12,8 +12,6 @@ contextBridge.exposeInMainWorld('electronXMB', {
   quit: () => ipcRenderer.invoke('xmb:quit'),
   getInfo: () => ipcRenderer.invoke('xmb:get-info'),
   openExternal: (url) => ipcRenderer.invoke('xmb:open-external', url),
-  openChannelOne: () => ipcRenderer.invoke('xmb:channel-one-open'),
-  closeChannelOne: () => ipcRenderer.invoke('xmb:channel-one-close'),
   screenshot: () => ipcRenderer.invoke('xmb:screenshot'),
   getMedia: () => ipcRenderer.invoke('xmb:get-media'),
   pickMediaFolder: (kind) => ipcRenderer.invoke('xmb:pick-media-folder', kind),

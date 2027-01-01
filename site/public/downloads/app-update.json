@@ -1,10 +1,10 @@
 {
-  "version": "1.0.17",
-  "published": "2026-12-31",
+  "version": "1.0.18",
+  "published": "2027-01-01",
   "title": "PlayEmulator 3",
   "notes": "Фикс багов",
   "setup": "https://playemulator-3.playemulator-3.workers.dev/download/PlayEmulator-3-Setup.exe",
   "portable": "https://playemulator-3.playemulator-3.workers.dev/download/PlayEmulator-3-Portable.exe",
-  "setupSize": 111588131,
-  "portableSize": 101399181
+  "setupSize": 111587322,
+  "portableSize": 101398215
 }

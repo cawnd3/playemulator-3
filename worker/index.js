@@ -812,3 +812,5 @@ export default {
 // 1.0.15 update channel
 
 // 1.0.16 update channel
+// 1.0.18 update channel
+// 1.0.18 release

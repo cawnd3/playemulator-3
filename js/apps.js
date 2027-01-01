@@ -612,43 +612,6 @@
     });
   }
 
-  function openChannelOne(api) {
-    if (!bridge || !bridge.openChannelOne) {
-      api.showToast('Channel One broadcast unavailable', 'Official live broadcast is available in the desktop version of PlayEmulator 3.', 'channelOne');
-      return;
-    }
-    api.Audio.confirm();
-    Promise.resolve(bridge.openChannelOne()).then(result => {
-      if (!result || !result.ok) {
-        api.showToast('Channel One broadcast unavailable',
-          (result && result.error) || 'Could not load 1tv.ru. Check your internet connection or open the live stream on the official website.',
-          'channelOne');
-        return;
-      }
-      api.openModal({
-        title: 'Channel One Live', icon: 'channelOne', className: 'channel-one-modal', noFoot: true,
-        onClose: () => { if (bridge && bridge.closeChannelOne) bridge.closeChannelOne(); },
-        render(body) {
-          body.innerHTML = `<div class="channel-one-bar">
-            <span class="co-logo">${icon('channelOne','xmb-svg co-logo-svg')}</span>
-            <span class="co-title" data-i18n="Channel One Live"></span>
-            <span class="co-live"><i></i><span data-i18n="Live on 1tv.ru"></span></span>
-            <span class="co-note" data-i18n="Official broadcast of 1tv.ru. PlayEmulator 3 does not host or rebroadcast the TV signal."></span>
-            <button class="ps-btn co-external" type="button" data-i18n="Open on 1tv.ru"></button>
-            <button class="ps-btn primary co-back" type="button" data-i18n="Back to XMB"></button>
-          </div>`;
-          if (global.XMBI18n) global.XMBI18n.apply(body);
-          body.querySelector('.co-external').onclick = () => {
-            if (bridge && bridge.openExternal) bridge.openExternal('https://www.1tv.ru/live');
-          };
-          body.querySelector('.co-back').onclick = () => { api.closeModal(); api.Audio.back(); };
-        }
-      });
-    }).catch(err => {
-      api.showToast('Channel One broadcast unavailable', errorText(err), 'channelOne');
-    });
-  }
-
   function openBrowser(api) {
     api.openModal({
       title: 'Internet Browser', icon: 'browser', wide: true,
@@ -1703,11 +1666,6 @@
         break;
       case 'launchGame':
         api.showToast('Demo Removed', 'Встроенные демо-игры удалены. Используйте Steam или добавьте локальную игру.', 'gamepad');
-        break;
-      case 'channelOneLive': openChannelOne(api); break;
-      case 'channelOneExternal':
-        if (bridge && bridge.openExternal) bridge.openExternal('https://www.1tv.ru/live');
-        else api.showToast('Открыть 1tv.ru', 'https://www.1tv.ru/live', 'browser');
         break;
       case 'browser': openBrowser(api); break;
       case 'remotePlay': api.showToast('Remote Play','No remote system found (simulated).','remotePlay'); break;

@@ -39,8 +39,8 @@
     customBackgroundUrl: '',
     music: { playing: false, index: 0 },
   };
-  // start on Users (index 1) like PlayEmulator 3; Channel One is the first category
-  state.cat = 1;
+  // start on Users (index 0)
+  state.cat = 0;
 
   const dom = {};
   function cacheDom() {
@@ -80,9 +80,6 @@
       }
     }
     document.documentElement.style.setProperty('--ui', ({720:0.84,1080:1,1440:1.12,2160:1.35}[state.settings.hud] || 1));
-    if (global.XMBCountdown && global.XMBCountdown.syncFestive) {
-      global.XMBCountdown.syncFestive(!!t.festive);
-    }
   }
 
   /* ---------- Status pill ---------- */
