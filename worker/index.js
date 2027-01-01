@@ -814,3 +814,5 @@ export default {
 // 1.0.16 update channel
 // 1.0.18 update channel
 // 1.0.18 release
+// 1.0.19 hotfix
+// 1.0.20 startup fix

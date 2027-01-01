@@ -383,9 +383,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => { mainWindow = null; });
-  mainWindow.on('resize', () => { saveBounds(); syncChannelOneBounds(); });
-  mainWindow.on('enter-full-screen', syncChannelOneBounds);
-  mainWindow.on('leave-full-screen', syncChannelOneBounds);
+  mainWindow.on('resize', saveBounds);
   mainWindow.on('move', saveBounds);
 
   // External links are opened only after explicit user action and only over http(s).
